@@ -78,7 +78,7 @@ Gli operatori si invitano dal menu *Utenti* con il ruolo **Operatore forno** (se
    - copiare il JSON in `C:\ASE\segreti\` (fuori da `webapp\public`), permessi solo per Administrators e SYSTEM;
    - impostare `GOOGLE_SHEETS_ID` (dall'URL del foglio) e `GOOGLE_SHEETS_CREDENZIALI` nel `.env`;
    - il server deve poter raggiungere `oauth2.googleapis.com` e `sheets.googleapis.com` (HTTPS 443);
-   - prima importazione: `php artisan gsheet:importa --da-capo`; poi automatica ogni 15 minuti.
+   - prima importazione: `php artisan gsheet:importa --da-capo`; poi automatica ogni `GOOGLE_SHEETS_MINUTI` minuti (predefinito 15, 4 richieste API per importazione: circa 400 al giorno, gratuite e molto sotto i limiti per minuto di Google).
    - In alternativa, senza API: `php artisan gsheet:importa --file=C:\percorso\Madero_Tracking_Omni.xlsx`.
 6. Verificare quale forno del foglio è il King 500: `php artisan tostatura:verifica-forno` e impostare `TOSTATURA_GS_MACCHINARIO`.
 7. La Qualità inserisce le **ricette** con il limite critico (*Tostatura CCP2 → Ricette e limiti*).

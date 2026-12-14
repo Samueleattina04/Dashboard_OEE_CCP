@@ -26,6 +26,8 @@ return [
         'scheda_piani' => env('GOOGLE_SHEETS_SCHEDA_PIANI', 'PianificazioneSelezione'),
         // Righe rilette a ogni importazione (correzioni fatte dagli operatori sulle righe recenti).
         'righe_rilette' => 3000,
+        // Ogni quanti minuti importare (5-59 = ogni N minuti; 60, 120, ... = ogni N ore).
+        'minuti' => (int) env('GOOGLE_SHEETS_MINUTI', 15),
         'righe_per_blocco' => 10000,
     ],
 

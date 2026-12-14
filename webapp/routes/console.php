@@ -19,9 +19,11 @@ Schedule::command('mes:importa')
     ->withoutOverlapping(30)
     ->runInBackground();
 
-// Google Sheet "Madero Tracking Omni" (movimenti dei forni), sola lettura, ogni 15 minuti
+// Google Sheet "Madero Tracking Omni" (movimenti dei forni), sola lettura. Intervallo in GOOGLE_SHEETS_MINUTI
+// (predefinito 15; ogni importazione usa 4 richieste alle API).
+$minutiFoglio = max(5, (int) config('tostatura.google.minuti', 15));
 Schedule::command('gsheet:importa')
-    ->everyFifteenMinutes()
+    ->cron($minutiFoglio < 60 ? "*/{$minutiFoglio} * * * *" : '0 */'.max(1, intdiv($minutiFoglio, 60)).' * * *')
     ->withoutOverlapping(30)
     ->runInBackground()
     ->when(fn () => filled(config('tostatura.google.foglio_id')) && filled(config('tostatura.google.credenziali')));
