@@ -268,6 +268,9 @@ Restart-WebAppPool -Name "DashboardOEE"
 | `php artisan mes:storico <MACCHINA> --da=AAAA-MM-GG` | Carica lo storico a blocchi mensili |
 | `php artisan kpi:ricalcola --da=AAAA-MM-GG` | Ricalcola gli aggregati dal DB della dashboard (non legge il MES) |
 | `php artisan utenti:crea-superadmin <email>` | Crea o ripristina il SuperAdmin |
+| `php artisan forno:campiona` | Lettura al minuto delle temperature del forno (CCP2), la fa il job ogni minuto |
+| `php artisan gsheet:importa [--da-capo] [--file=…xlsx]` | Importa dal Google Sheet i movimenti dei forni (job ogni 15 min se configurato) |
+| `php artisan tostatura:verifica-forno` | Verifica quale forno del Google Sheet corrisponde a FORNOKING500 |
 
 Il registro di **tutte le query eseguite sul MES** è in `storage\logs\mes-AAAA-MM-GG.log` e serve come evidenza di sola lettura in Fase 4.
 

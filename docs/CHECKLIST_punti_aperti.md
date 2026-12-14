@@ -63,10 +63,21 @@ Legenda: 🔴 urgente / blocca qualcosa · 🟠 importante · 🟢 quando possib
 - [ ] `Q_ElencoNC3tre.xlsx` (NAS, cartella PowerBILink) è il registro delle non conformità? Contiene anche le deviazioni CCP?
 - [ ] Power BI è già usato su questi dati? La dashboard deve affiancarlo o sostituirlo?
 
+## F-bis. Report di tostatura CCP2 (docs/06_report_tostatura.md)
+
+- [ ] 🔴 Dopo il `git pull`: `composer install`, `migrate`, verificare `php artisan forno:campiona` e che risultino 60/60 letture valide nell'ultima ora.
+- [ ] 🔴 La Qualità inserisce le **ricette e i limiti critici**.
+- [ ] 🟠 Service account Google, foglio condiviso in sola lettura, variabili `GOOGLE_SHEETS_*` nel `.env`, `gsheet:importa --da-capo`.
+- [ ] 🟠 `php artisan tostatura:verifica-forno`: confermare che il King 500 sia "FORNO GRANDE" nel Google Sheet.
+- [ ] 🟠 Matricola del forno (`TOSTATURA_FORNO_MATRICOLA`).
+- [ ] 🟠 Invitare gli operatori del forno (ruolo *Operatore forno*): serve un'email personale per ciascuno.
+- [ ] 🟠 Prova affiancata su alcuni lotti, poi validazione della Qualità (firma elettronica, regola "un ciclo continuo per registrazione").
+- [ ] 🟢 Backup: le letture al minuto esistono solo nella dashboard.
+
 ## G. Sviluppi ancora da fare (a cura mia)
 
 - [ ] 🟠 **Viste CCP**: carta di controllo con limiti, registro deviazioni e azioni correttive, misure mancanti.
-- [ ] 🟠 **Report PDF CCP** per audit (intestazione ASE, filtri, data di estrazione, utente).
+- [x] 🟠 **Report PDF CCP2 di tostatura per lotto** (sezione Tostatura CCP2).
 - [ ] 🟢 **Causali di fermo e 6 big losses**: la struttura è pronta, la vista arriverà con le registrazioni manuali.
 - [ ] 🟢 **Registrazioni manuali degli operatori** (timestamp disponibili): esplorazione parcheggiata.
 - [ ] 🟢 Manuale utente: bozza in `docs/05_manuale_utente.md`, da rifinire dopo le prove.
