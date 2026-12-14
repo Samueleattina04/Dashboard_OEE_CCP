@@ -21,6 +21,10 @@ class RichiedeRuolo
             return redirect()->route('login');
         }
         if ($ruoli && ! $utente->haRuolo(...$ruoli)) {
+            // L'operatore di reparto che apre la home viene portato alla sua sezione
+            if ($utente->haRuolo('operatore') && $request->routeIs('panoramica')) {
+                return redirect()->route('tostatura.index');
+            }
             abort(403, 'Non hai i permessi per questa pagina.');
         }
 

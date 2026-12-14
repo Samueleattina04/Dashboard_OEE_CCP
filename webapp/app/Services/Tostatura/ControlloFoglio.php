@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Services\Tostatura;
+
+use App\Models\Tostatura;
+use DateTimeImmutable;
+use DateTimeZone;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Confronto con il Google Sheet: piani aperti del forno (per precompilare lotto e prodotto) e movimenti CARICO/SCARICO
+ * attorno a una registrazione, con verifiche incrociate. Solo informazioni: la decisione resta alla Qualità.
+ */
+class ControlloFoglio
+{
+    /** Piani recenti del forno con i lotti caricati, per la scelta rapida nella nuova registrazione. */
+    public function pianiRecenti(int $giorni = 4): Collection
+    {
+        $macchinario = config('tostatura.gs_macchinario_forno');
+        $da = now()->utc()->subDays($giorni)->format('Y-m-d H:i:s');
+        $piani = DB::table('gs_piani')->where('macchinario', $macchinario)->where('creato_il', '>=', $da)
+            ->orderByDesc('creato_il')->limit(20)->get();
+        $movimenti = DB::table('gs_movimenti')->whereIn('id_piano', $piani->pluck('id'))->orderBy('avvenuto_il')->get()->groupBy('id_piano');
+
+        return $piani->map(function ($p) use ($movimenti) {
+            $m = $movimenti[$p->id] ?? collect();
+            $carichi = $m->where('operazione', 'CARICO');
+
+            return (object) [
+                'id' => $p->id, 'prodotto' => $p->prodotto, 'creato_il' => $p->creato_il, 'finito' => (bool) $p->finito,
+                'lotti' => $m->pluck('lotto')->filter()->unique()->values()->all(),
+                'primo_carico' => $carichi->first()->avvenuto_il ?? null,
+                'kg_caricati' => $carichi->sum('kg'),
+            ];
+        });
+    }
+
+    /** @return array{movimenti: Collection, verifiche: list<array{livello:string, testo:string}>} */
+    public function controlla(Tostatura $t): array
+    {
+        $x = $t->istante('ora_x');
+        $y = $t->istante('ora_y');
+        $macchinario = config('tostatura.gs_macchinario_forno');
+        $centro = $x ?? new DateTimeImmutable($t->getRawOriginal('created_at') ?: 'now', new DateTimeZone('UTC'));
+        $da = $centro->modify('-6 hours');
+        $a = ($y ?? $centro)->modify('+6 hours');
+
+        $movimenti = DB::table('gs_movimenti')
+            ->where(fn ($q) => $q->where(fn ($q) => $q->where('macchinario', $macchinario)
+                ->whereBetween('avvenuto_il', [$da->format('Y-m-d H:i:s'), $a->format('Y-m-d H:i:s')]))
+                ->orWhere(fn ($q) => $q->whereNotNull('id_piano')->where('id_piano', $t->gs_piano_id)))
+            ->orderBy('avvenuto_il')->get();
+
+        $verifiche = [];
+        if ($movimenti->isEmpty()) {
+            $verifiche[] = ['livello' => 'avviso', 'testo' => "Nessun movimento di \"{$macchinario}\" nel Google Sheet attorno a questa tostatura (importazione aggiornata?)."];
+
+            return ['movimenti' => $movimenti, 'verifiche' => $verifiche];
+        }
+        $delLotto = $movimenti->filter(fn ($m) => $m->lotto !== null && strcasecmp(trim($m->lotto), trim($t->lotto)) === 0);
+        if ($delLotto->isEmpty()) {
+            $altri = $movimenti->pluck('lotto')->filter()->unique()->implode(', ');
+            $verifiche[] = ['livello' => 'avviso', 'testo' => "Il lotto registrato ({$t->lotto}) non compare nei movimenti del forno nel Google Sheet. Lotti presenti: {$altri}."];
+        } else {
+            $carichi = $delLotto->where('operazione', 'CARICO');
+            $scarichi = $delLotto->where('operazione', 'SCARICO');
+            $verifiche[] = ['livello' => 'ok', 'testo' => sprintf('Lotto presente nel Google Sheet: %d carichi (%s kg) e %d scarichi (%s kg).',
+                $carichi->count(), number_format($carichi->sum('kg'), 0, ',', '.'), $scarichi->count(), number_format($scarichi->sum('kg'), 0, ',', '.'))];
+            if ($x && $carichi->isNotEmpty()) {
+                $primo = new DateTimeImmutable($carichi->first()->avvenuto_il, new DateTimeZone('UTC'));
+                $diff = (int) round(($x->getTimestamp() - $primo->getTimestamp()) / 60);
+                $verifiche[] = ['livello' => $diff < -15 ? 'avviso' : 'info', 'testo' => $diff >= 0
+                    ? "Primo carico del lotto {$diff} min prima dell'ora X."
+                    : 'Primo carico del lotto '.abs($diff).' min DOPO l\'ora X: verificare l\'ora X.'];
+            }
+            if ($y && $scarichi->isNotEmpty()) {
+                $ultimo = new DateTimeImmutable($scarichi->last()->avvenuto_il, new DateTimeZone('UTC'));
+                $diff = (int) round(($ultimo->getTimestamp() - $y->getTimestamp()) / 60);
+                $verifiche[] = ['livello' => $diff < -15 ? 'avviso' : 'info', 'testo' => $diff >= 0
+                    ? "Ultimo scarico del lotto {$diff} min dopo l'ora Y."
+                    : 'Ultimo scarico del lotto '.abs($diff).' min PRIMA dell\'ora Y: verificare l\'ora Y.'];
+            }
+        }
+        if ($t->gs_piano_id && ($p = DB::table('gs_piani')->find($t->gs_piano_id)) && $p->prodotto
+            && mb_strtolower(trim($p->prodotto)) !== mb_strtolower(trim($t->prodotto))) {
+            $verifiche[] = ['livello' => 'info', 'testo' => "Prodotto nel piano del Google Sheet: \"{$p->prodotto}\"."];
+        }
+
+        return ['movimenti' => $movimenti, 'verifiche' => $verifiche];
+    }
+}

@@ -1,0 +1,240 @@
+<?php
+
+namespace App\Services\Tostatura;
+
+use App\Domain\ValutazioneTostatura;
+use App\Models\RicettaTostatura;
+use App\Models\Tostatura;
+use App\Models\User;
+use DateTimeImmutable;
+use DateTimeZone;
+use Dompdf\Dompdf;
+use Dompdf\Options;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Regole delle registrazioni di tostatura. Ogni azione è registrata in tostature_eventi (chi, quando, cosa, perché).
+ * Dopo l'approvazione la registrazione e il PDF non sono più modificabili.
+ */
+class RegistroTostature
+{
+    public const CAMPI_ORA = [
+        'riscaldamento_il' => 'Inizio riscaldamento',
+        'ora_x' => 'Ora X – inizio tostatura (ingresso primo prodotto)',
+        'ora_y' => 'Ora Y – fine tostatura (uscita ultimo prodotto)',
+    ];
+
+    public function crea(array $dati, User $utente): Tostatura
+    {
+        $ricetta = RicettaTostatura::where('attiva', true)->findOrFail($dati['ricetta_id']);
+
+        return DB::transaction(function () use ($dati, $ricetta, $utente) {
+            $t = Tostatura::create([
+                'macchina' => config('tostatura.macchina'),
+                'lotto' => trim($dati['lotto']),
+                'prodotto' => trim($dati['prodotto']),
+                'ricetta_id' => $ricetta->id,
+                'ricetta' => self::copiaRicetta($ricetta),
+                'gs_piano_id' => $dati['gs_piano_id'] ?? null,
+                'creata_da' => $utente->id,
+            ])->refresh();
+            $this->evento($t, $utente, 'creata', ['lotto' => $t->lotto, 'prodotto' => $t->prodotto, 'ricetta' => $ricetta->codice,
+                'gs_piano_id' => $t->gs_piano_id]);
+
+            return $t;
+        });
+    }
+
+    /** Registra un orario: "adesso" (pulsante) oppure inserito a mano, con motivo obbligatorio. */
+    public function registraOra(Tostatura $t, string $campo, User $utente, ?DateTimeImmutable $manuale = null, ?string $motivo = null): void
+    {
+        $this->richiediAperta($t);
+        if (! isset(self::CAMPI_ORA[$campo])) {
+            throw ValidationException::withMessages(['campo' => 'Orario non valido.']);
+        }
+        $precedente = $t->istante($campo);
+        if (($manuale !== null || $precedente !== null) && blank($motivo)) {
+            throw ValidationException::withMessages(['motivo' => 'Indica il motivo: l\'orario è inserito a mano o ne sostituisce uno già registrato.']);
+        }
+        $adesso = now()->utc()->toDateTimeImmutable();
+        $valore = ($manuale ?? $adesso)->setTimezone(new DateTimeZone('UTC'));
+        if ($valore > $adesso->modify('+1 minute')) {
+            throw ValidationException::withMessages(['ora' => 'L\'orario non può essere nel futuro.']);
+        }
+        $ore = ['riscaldamento_il' => $t->istante('riscaldamento_il'), 'ora_x' => $t->istante('ora_x'), 'ora_y' => $t->istante('ora_y')];
+        $ore[$campo] = $valore;
+        if ($ore['ora_x'] && $ore['ora_y'] && $ore['ora_y'] <= $ore['ora_x']) {
+            throw ValidationException::withMessages(['ora' => 'L\'ora Y (fine) deve essere successiva all\'ora X (inizio).']);
+        }
+        if ($ore['riscaldamento_il'] && $ore['ora_x'] && $ore['riscaldamento_il'] > $ore['ora_x']) {
+            throw ValidationException::withMessages(['ora' => 'L\'inizio del riscaldamento deve precedere l\'ora X.']);
+        }
+        if ($campo === 'ora_y' && ! $ore['ora_x']) {
+            throw ValidationException::withMessages(['ora' => 'Registra prima l\'ora X (inizio tostatura).']);
+        }
+
+        DB::transaction(function () use ($t, $campo, $valore, $precedente, $utente, $manuale, $motivo) {
+            $t->forceFill([$campo => $valore->format('Y-m-d H:i:s')])->save();
+            $this->evento($t, $utente, $campo, [
+                'valore' => $valore->format('Y-m-d H:i:s'),
+                'precedente' => $precedente?->format('Y-m-d H:i:s'),
+                'modo' => $manuale ? 'manuale' : 'pulsante',
+            ], $motivo);
+        });
+    }
+
+    public function modificaDati(Tostatura $t, array $dati, User $utente, ?string $motivo): void
+    {
+        $this->richiediAperta($t);
+        $ricetta = RicettaTostatura::findOrFail($dati['ricetta_id']);
+        $prima = ['lotto' => $t->lotto, 'prodotto' => $t->prodotto, 'ricetta' => $t->ricetta['codice'] ?? null];
+        $dopo = ['lotto' => trim($dati['lotto']), 'prodotto' => trim($dati['prodotto']), 'ricetta' => $ricetta->codice];
+        if ($prima === $dopo) {
+            return;
+        }
+        if (blank($motivo)) {
+            throw ValidationException::withMessages(['motivo' => 'Indica il motivo della modifica.']);
+        }
+        DB::transaction(function () use ($t, $ricetta, $utente, $prima, $dopo, $motivo) {
+            $t->forceFill(['lotto' => $dopo['lotto'], 'prodotto' => $dopo['prodotto'], 'ricetta_id' => $ricetta->id,
+                'ricetta' => $ricetta->id === $t->ricetta_id ? $t->ricetta : self::copiaRicetta($ricetta)])->save();
+            $this->evento($t, $utente, 'dati_modificati', ['prima' => $prima, 'dopo' => $dopo], $motivo);
+        });
+    }
+
+    /** Conferma dell'operatore di tostatura (firma elettronica con il proprio accesso). */
+    public function conferma(Tostatura $t, User $utente): void
+    {
+        $this->richiediAperta($t);
+        if (! $t->ora_x || ! $t->ora_y) {
+            throw ValidationException::withMessages(['conferma' => 'Per confermare servono l\'ora X e l\'ora Y.']);
+        }
+        DB::transaction(function () use ($t, $utente) {
+            $t->forceFill(['stato' => 'confermata', 'operatore_id' => $utente->id, 'confermata_il' => now()->utc()])->save();
+            $this->evento($t, $utente, 'confermata', ['esito' => $this->valuta($t)['riepilogo']['esito']]);
+        });
+    }
+
+    /** Restituisce all'operatore una registrazione confermata ma non ancora approvata. */
+    public function riapri(Tostatura $t, User $utente, ?string $motivo): void
+    {
+        if ($t->stato !== 'confermata') {
+            throw ValidationException::withMessages(['stato' => 'Si può riaprire solo una registrazione confermata e non approvata.']);
+        }
+        if (blank($motivo)) {
+            throw ValidationException::withMessages(['motivo' => 'Indica il motivo della riapertura.']);
+        }
+        DB::transaction(function () use ($t, $utente, $motivo) {
+            $t->forceFill(['stato' => 'aperta', 'operatore_id' => null, 'confermata_il' => null])->save();
+            $this->evento($t, $utente, 'riaperta', null, $motivo);
+        });
+    }
+
+    /** Approvazione del Responsabile (CQ-FG): decisione sul lotto, PDF archiviato con impronta SHA-256. */
+    public function approva(Tostatura $t, User $utente, string $decisione, ?string $nc, ?string $note): void
+    {
+        if ($t->stato !== 'confermata') {
+            throw ValidationException::withMessages(['stato' => 'Si può approvare solo una registrazione confermata dall\'operatore.']);
+        }
+        if (! in_array($decisione, ['rilasciato', 'bloccato'], true)) {
+            throw ValidationException::withMessages(['decisione' => 'Scegli: lotto rilasciato o bloccato.']);
+        }
+        if ($t->operatore_id === $utente->id) {
+            throw ValidationException::withMessages(['decisione' => 'L\'approvazione deve essere fatta da una persona diversa dall\'operatore che ha confermato.']);
+        }
+        $valutazione = $this->valuta($t);
+        $esito = $valutazione['riepilogo']['esito'];
+        if ($decisione === 'bloccato' && blank($nc)) {
+            throw ValidationException::withMessages(['nc_numero' => 'Per un lotto bloccato indica il numero della non conformità (IO-80 §5).']);
+        }
+        if ($decisione === 'rilasciato' && $esito !== ValutazioneTostatura::CONFORME && blank($note)) {
+            throw ValidationException::withMessages(['note' => 'Il CCP non risulta conforme o le letture sono incomplete: per rilasciare il lotto serve una motivazione nelle note.']);
+        }
+
+        DB::transaction(function () use ($t, $utente, $decisione, $nc, $note, $valutazione) {
+            $t->forceFill([
+                'stato' => 'approvata', 'approvatore_id' => $utente->id, 'approvata_il' => now()->utc(),
+                'decisione' => $decisione, 'nc_numero' => $nc ?: null, 'note' => $note ?: $t->note, 'esito' => $valutazione,
+            ])->save();
+            $pdf = $this->pdf($t->fresh());
+            $percorso = trim(config('tostatura.cartella_pdf'), '/').'/'.sprintf('tostatura_%06d_%s.pdf', $t->id,
+                preg_replace('/[^A-Za-z0-9._-]+/', '-', $t->lotto));
+            Storage::disk('local')->put($percorso, $pdf);
+            $t->forceFill(['pdf_percorso' => $percorso, 'pdf_sha256' => hash('sha256', $pdf)])->save();
+            $this->evento($t, $utente, 'approvata', ['decisione' => $decisione, 'nc_numero' => $nc, 'esito' => $valutazione['riepilogo']['esito'],
+                'pdf_sha256' => $t->pdf_sha256]);
+        });
+    }
+
+    /** Valutazione: congelata se approvata, altrimenti calcolata dalle letture al minuto. */
+    public function valuta(Tostatura $t): ?array
+    {
+        if ($t->stato === 'approvata' && $t->esito) {
+            return $t->esito;
+        }
+        $x = $t->istante('ora_x');
+        $y = $t->istante('ora_y');
+        if (! $x) {
+            return null;
+        }
+        $fineProvvisoria = $y ?? now()->utc()->toDateTimeImmutable();
+        if ($fineProvvisoria <= $x) {
+            $fineProvvisoria = $x->modify('+1 minute');
+        }
+
+        return ValutazioneTostatura::calcola(
+            $this->letture($t->macchina, $x->modify('-1 day'), $fineProvvisoria->modify('+1 hour')),
+            $x, $fineProvvisoria, $t->istante('riscaldamento_il'), $t->limite(),
+            (int) config('tostatura.minuti_prima_x', 10), $y ? (int) config('tostatura.minuti_dopo_y', 5) : 0,
+        );
+    }
+
+    /** @return array<string, array{valore: ?float, valida: bool}> */
+    public function letture(string $macchina, DateTimeImmutable $da, DateTimeImmutable $a): array
+    {
+        $esito = [];
+        DB::table('forno_letture')->where('macchina', $macchina)->where('segnale', config('tostatura.segnale_ccp'))
+            ->whereBetween('minuto', [$da->format('Y-m-d H:i:s'), $a->format('Y-m-d H:i:s')])
+            ->orderBy('minuto')->get(['minuto', 'valore', 'valida'])
+            ->each(function ($r) use (&$esito) {
+                $esito[substr((string) $r->minuto, 0, 16)] = ['valore' => $r->valore === null ? null : (float) $r->valore, 'valida' => (bool) $r->valida];
+            });
+
+        return $esito;
+    }
+
+    public function pdf(Tostatura $t, bool $bozza = false): string
+    {
+        $opzioni = new Options;
+        $opzioni->set('defaultFont', 'DejaVu Sans');
+        $opzioni->set('isRemoteEnabled', false);
+        $opzioni->setChroot(base_path());
+        $dompdf = new Dompdf($opzioni);
+        $dompdf->setPaper('A4');
+        $dompdf->loadHtml(view('tostatura.pdf', ['t' => $t, 'v' => $this->valuta($t), 'bozza' => $bozza])->render());
+        $dompdf->render();
+
+        return $dompdf->output();
+    }
+
+    public static function copiaRicetta(RicettaTostatura $r): array
+    {
+        return ['id' => $r->id, 'codice' => $r->codice, 'descrizione' => $r->descrizione, 'temperatura_c' => (float) $r->temperatura_c,
+            'permanenza_min' => (int) $r->permanenza_min, 'limite_critico_c' => (float) $r->limite_critico_c];
+    }
+
+    private function richiediAperta(Tostatura $t): void
+    {
+        if (! $t->modificabile()) {
+            throw ValidationException::withMessages(['stato' => 'La registrazione è già confermata o approvata: non è più modificabile.']);
+        }
+    }
+
+    private function evento(Tostatura $t, User $utente, string $azione, ?array $dettagli = null, ?string $motivo = null): void
+    {
+        $t->eventi()->create(['user_id' => $utente->id, 'azione' => $azione, 'dettagli' => $dettagli,
+            'motivo' => $motivo ? mb_substr(trim($motivo), 0, 500) : null, 'creato_il' => now()->utc()->format('Y-m-d H:i:s.v')]);
+    }
+}

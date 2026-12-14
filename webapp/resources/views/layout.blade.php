@@ -14,13 +14,16 @@
 <body>
 @auth
 <header class="testata">
-    <a class="marchio" href="{{ route('panoramica') }}">ASE · Dashboard OEE</a>
+    <a class="marchio" href="{{ auth()->user()->vedeOee() ? route('panoramica') : route('tostatura.index') }}">ASE · Dashboard OEE</a>
     <nav>
+        @if (auth()->user()->vedeOee())
         <a href="{{ route('panoramica') }}" @class(['attivo' => request()->routeIs('panoramica')])>Panoramica</a>
         <a href="{{ route('stato') }}" @class(['attivo' => request()->routeIs('stato')])>Stato macchine</a>
         <a href="{{ route('storico') }}" @class(['attivo' => request()->routeIs('storico')])>Storico e confronti</a>
         <a href="{{ route('qualita_dato') }}" @class(['attivo' => request()->routeIs('qualita_dato')])>Qualità del dato</a>
         <a href="{{ route('netpro_live') }}" @class(['attivo' => request()->routeIs('netpro_live')])>NetPro live</a>
+        @endif
+        <a href="{{ route('tostatura.index') }}" @class(['attivo' => request()->routeIs('tostatura.*')])>Tostatura CCP2</a>
         @if (auth()->user()->puoConfigurare())
             <a href="{{ route('admin.configurazione') }}" @class(['attivo' => request()->routeIs('admin.configurazione')])>Configurazione</a>
             <a href="{{ route('admin.audit') }}" @class(['attivo' => request()->routeIs('admin.audit')])>Storico modifiche</a>
@@ -41,7 +44,7 @@
 @endguest
 <main class="contenuto">
     @auth
-        @isset($statoSync)
+        @if (auth()->user()->vedeOee() && isset($statoSync))
             @if ($statoSync['mes_non_risponde'])
                 <div class="banda errore" role="alert">
                     ⚠ <strong>Il MES non risponde o i dati non sono aggiornati.</strong>
@@ -51,7 +54,7 @@
             @else
                 <div class="banda ok">Dati aggiornati alle <strong>{{ \App\Support\Formato::oraLocale($statoSync['ultimo_successo'], 'H:i') }}</strong> del {{ \App\Support\Formato::oraLocale($statoSync['ultimo_successo'], 'd/m/Y') }} · campionamento FDI ogni 15 minuti</div>
             @endif
-        @endisset
+        @endif
     @endauth
     @if (session('ok'))<div class="banda ok">{{ session('ok') }}</div>@endif
     @if ($errors->any())

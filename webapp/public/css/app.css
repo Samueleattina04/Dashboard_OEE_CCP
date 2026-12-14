@@ -152,3 +152,26 @@ th[colspan] { text-align: center; border-bottom-color: var(--testo-3); }
 .etichetta-stato.fermo { color: var(--avviso-bordo); }
 .avviso-testo { color: var(--avviso-bordo); font-weight: 600; }
 .valore-storico { display: inline-block; margin: 0 .6rem .15rem 0; white-space: nowrap; }
+/* Tostatura CCP2 */
+.esito { font-weight: 650; white-space: nowrap; }
+.esito-ok { color: var(--ok); } .esito-errore { color: var(--errore-bordo); } .esito-avviso { color: var(--avviso-bordo); }
+.scheda-dati th { white-space: normal; width: 46%; }
+.modulo { display: flex; flex-direction: column; gap: .6rem; margin: .6rem 0; }
+.modulo label { display: flex; flex-direction: column; gap: 3px; font-size: .85rem; color: var(--testo-2); }
+.modulo .riga-flex { align-items: center; }
+.scelta { border: 0; padding: 0; margin: 0; display: flex; gap: 1.2rem; flex-wrap: wrap; }
+.scelta label { flex-direction: row; align-items: center; gap: .4rem; font-size: .95rem; color: var(--testo); }
+.pulsanti-orari { display: grid; gap: .6rem; margin-bottom: .8rem; }
+.pulsanti-orari form { margin: 0; }
+button.grande { width: 100%; padding: .8rem 1rem; font-size: 1.1rem; font-weight: 650; text-align: left; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+button.grande span { font-size: .85rem; font-weight: 400; opacity: .85; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+details { margin: .4rem 0; } summary { cursor: pointer; color: var(--accento); }
+table.letture tr.fuori td { color: var(--testo-3); background: var(--sfondo); }
+table.letture tr.segna td { font-weight: 700; }
+table.letture tr.sotto td { background: var(--errore-sfondo); }
+table.letture tr.manca td { background: var(--avviso-sfondo); }
+tr.selezionata td { background: var(--avviso-sfondo); }
+.verifiche { margin: 0 0 .5rem; padding-left: 1.2rem; }
+.verifica-avviso { color: var(--avviso-bordo); font-weight: 600; }
+.verifica-ok { color: var(--ok); }

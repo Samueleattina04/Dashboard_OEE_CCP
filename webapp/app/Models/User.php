@@ -22,6 +22,7 @@ class User extends Authenticatable
         'admin' => 'Admin',
         'direzione' => 'Direzione',
         'qualita' => 'Qualità',
+        'operatore' => 'Operatore forno',
     ];
 
     protected function casts(): array
@@ -48,6 +49,24 @@ class User extends Authenticatable
     public function puoGestireUtenti(): bool
     {
         return $this->haRuolo('superadmin');
+    }
+
+    /** Viste OEE (panoramica, stato, storico, export): tutti tranne gli operatori di reparto. */
+    public function vedeOee(): bool
+    {
+        return ! $this->haRuolo('operatore');
+    }
+
+    /** Registrazioni di tostatura: creare, segnare gli orari, confermare come operatore. */
+    public function puoRegistrareTostatura(): bool
+    {
+        return $this->haRuolo('superadmin', 'admin', 'qualita', 'operatore');
+    }
+
+    /** Approvazione del report di tostatura (Responsabile CQ-FG), riapertura, ricette e limiti critici. */
+    public function puoApprovareTostatura(): bool
+    {
+        return $this->haRuolo('superadmin', 'admin', 'qualita');
     }
 
     public function etichettaRuolo(): string

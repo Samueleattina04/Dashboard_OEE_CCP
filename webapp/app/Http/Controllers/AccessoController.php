@@ -32,7 +32,7 @@ class AccessoController extends Controller
             $request->session()->regenerate();
             LogAccessi::registra($request, 'login', Auth::id(), $credenziali['email']);
 
-            return redirect()->intended(route('panoramica'));
+            return redirect()->intended(Auth::user()->vedeOee() ? route('panoramica') : route('tostatura.index'));
         }
 
         LogAccessi::registra($request, 'login_fallito', null, $credenziali['email']);
@@ -84,7 +84,7 @@ class AccessoController extends Controller
         Auth::login($utente);
         $request->session()->regenerate();
 
-        return redirect()->route('panoramica');
+        return redirect()->route($utente->vedeOee() ? 'panoramica' : 'tostatura.index');
     }
 
     // ---- Password dimenticata -------------------------------------------------

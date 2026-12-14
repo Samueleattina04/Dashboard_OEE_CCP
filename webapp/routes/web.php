@@ -10,6 +10,7 @@ use App\Http\Controllers\PanoramicaController;
 use App\Http\Controllers\QualitaDatoController;
 use App\Http\Controllers\StatoMacchineController;
 use App\Http\Controllers\StoricoController;
+use App\Http\Controllers\TostaturaController;
 use Illuminate\Support\Facades\Route;
 
 // Accesso (pubblico)
@@ -25,8 +26,8 @@ Route::middleware('guest')->group(function () {
 });
 Route::post('/logout', [AccessoController::class, 'logout'])->middleware('auth')->name('logout');
 
-// Viste OEE: tutti i ruoli (Qualità in lettura + export; Direzione tutte le viste + export)
-Route::middleware(['auth', 'ruolo'])->group(function () {
+// Viste OEE: Qualità in lettura + export; Direzione tutte le viste + export (non gli operatori di reparto)
+Route::middleware(['auth', 'ruolo:superadmin,admin,direzione,qualita'])->group(function () {
     Route::get('/', PanoramicaController::class)->name('panoramica');
     Route::get('/stato', StatoMacchineController::class)->name('stato');
     Route::get('/macchine/{codice}', MacchinaController::class)->name('macchina');
@@ -65,4 +66,22 @@ Route::middleware(['auth', 'ruolo:superadmin'])->prefix('admin')->name('admin.')
     Route::delete('/inviti/{id}', [UtentiController::class, 'revocaInvito'])->name('inviti.revoca');
     Route::post('/utenti/{utente}/reimposta-password', [UtentiController::class, 'reimpostaPassword'])->name('utenti.reset');
     Route::post('/richieste-reset/{id}/archivia', [UtentiController::class, 'ignoraRichiesta'])->name('richieste.archivia');
+});
+
+// Report di tostatura per lotto (CCP2): consultazione per tutti i ruoli; registrazione per operatori e Qualità;
+// approvazione, riapertura e ricette per Qualità e amministratori (controlli nel controller).
+Route::middleware(['auth', 'ruolo'])->prefix('tostatura')->name('tostatura.')->group(function () {
+    $c = TostaturaController::class;
+    Route::get('/', [$c, 'index'])->name('index');
+    Route::get('/nuova', [$c, 'nuova'])->name('nuova');
+    Route::post('/', [$c, 'crea'])->name('crea');
+    Route::get('/ricette', [$c, 'ricette'])->name('ricette');
+    Route::post('/ricette', [$c, 'salvaRicetta'])->name('ricette.salva');
+    Route::get('/{tostatura}', [$c, 'mostra'])->whereNumber('tostatura')->name('mostra');
+    Route::post('/{tostatura}/ora', [$c, 'ora'])->whereNumber('tostatura')->name('ora');
+    Route::post('/{tostatura}/dati', [$c, 'dati'])->whereNumber('tostatura')->name('dati');
+    Route::post('/{tostatura}/conferma', [$c, 'conferma'])->whereNumber('tostatura')->name('conferma');
+    Route::post('/{tostatura}/riapri', [$c, 'riapri'])->whereNumber('tostatura')->name('riapri');
+    Route::post('/{tostatura}/approva', [$c, 'approva'])->whereNumber('tostatura')->name('approva');
+    Route::get('/{tostatura}/pdf', [$c, 'pdf'])->whereNumber('tostatura')->name('pdf');
 });
