@@ -42,25 +42,50 @@ class VerificaAbbinamentoForno extends Command
             return self::FAILURE;
         }
 
+        $soglia = (float) $this->option('soglia');
         $righe = [];
         foreach (config('tostatura.gs_macchinari') as $gs) {
-            $tot = $acceso = $senza = 0;
-            DB::table('gs_movimenti')->where('macchinario', $gs)->where('avvenuto_il', '>=', $da)->orderBy('avvenuto_il')
-                ->pluck('avvenuto_il')->each(function ($quando) use (&$tot, &$acceso, &$senza, $tempi, $valori) {
-                    $t = strtotime($quando.' UTC');
-                    $i = $this->vicino($tempi, $t);
-                    if ($i === null || abs($tempi[$i] - $t) > 20 * 60) {
-                        $senza++;
+            $movimenti = DB::table('gs_movimenti')->where('macchinario', $gs)->where('avvenuto_il', '>=', $da)
+                ->orderBy('avvenuto_il')->pluck('avvenuto_il')->map(fn ($q) => strtotime($q.' UTC'))->all();
+            $tot = $acceso = $spento = $senza = 0;
+            foreach ($movimenti as $t) {
+                $i = $this->vicino($tempi, $t);
+                if ($i === null || abs($tempi[$i] - $t) > 20 * 60) {
+                    $senza++;
 
-                        return;
+                    continue;
+                }
+                $tot++;
+                $acceso += $valori[$i] >= $soglia ? 1 : 0;
+                // Forno del MES spento per tutta l'ora prima e l'ora dopo il movimento (almeno 6 campioni)
+                $j = $this->vicino($tempi, $t - 3600);
+                $n = 0;
+                $tuttiSpenti = true;
+                for (; $j < count($tempi) && $tempi[$j] <= $t + 3600; $j++) {
+                    if ($tempi[$j] < $t - 3600) {
+                        continue;
                     }
-                    $tot++;
-                    $acceso += $valori[$i] >= (float) $this->option('soglia') ? 1 : 0;
-                });
-            $righe[] = [$gs, $tot + $senza, $senza, $tot, $tot ? number_format($acceso / $tot * 100, 1, ',', '').' %' : 'n.d.'];
+                    $n++;
+                    $tuttiSpenti = $tuttiSpenti && $valori[$j] < $soglia;
+                }
+                $spento += ($n >= 6 && $tuttiSpenti) ? 1 : 0;
+            }
+            // Campioni con il forno del MES acceso: quanti hanno un movimento di questo forno entro 90 minuti
+            $accesi = $coperti = 0;
+            foreach ($tempi as $k => $t) {
+                if ($valori[$k] < $soglia) {
+                    continue;
+                }
+                $accesi++;
+                $m = $movimenti ? $this->vicino($movimenti, $t) : null;
+                $coperti += ($m !== null && abs($movimenti[$m] - $t) <= 90 * 60) ? 1 : 0;
+            }
+            $pc = fn ($a, $b) => $b ? number_format($a / $b * 100, 1, ',', '').' %' : 'n.d.';
+            $righe[] = [$gs, $tot + $senza, $pc($acceso, $tot), $pc($spento, $tot), $pc($coperti, $accesi)];
         }
-        $this->table(['Forno nel Google Sheet', 'Movimenti', 'Senza dato MES vicino', 'Confrontati', "Con {$codice} acceso"], $righe);
-        $this->line('Il forno corrispondente ha quasi tutti i movimenti a forno acceso. Impostare TOSTATURA_GS_MACCHINARIO nel .env (attuale: '
+        $this->table(['Forno nel Google Sheet', 'Movimenti', "Con {$codice} acceso (±20 min)",
+            "Con {$codice} spento da 1 h prima a 1 h dopo", "Tempo {$codice} acceso con movimenti del forno (±90 min)"], $righe);
+        $this->line('Il forno corrispondente ha la terza colonna vicina a 0 % e l\'ultima alta. Impostare TOSTATURA_GS_MACCHINARIO nel .env (attuale: '
             .config('tostatura.gs_macchinario_forno').').');
 
         return self::SUCCESS;

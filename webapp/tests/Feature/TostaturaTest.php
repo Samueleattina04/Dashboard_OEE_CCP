@@ -216,8 +216,10 @@ class TostaturaTest extends TestCase
                 'avvenuto_il' => $base->copy()->addMinutes($minuti)->format('Y-m-d H:i:s')]);
         }
         $this->artisan('tostatura:verifica-forno')
-            ->expectsTable(['Forno nel Google Sheet', 'Movimenti', 'Senza dato MES vicino', 'Confrontati', 'Con FORNOKING500 acceso'], [
-                ['FORNO GRANDE', 1, 0, 1, '100,0 %'], ['FORNO GRANDE 2', 0, 0, 0, 'n.d.'], ['FORNO PICCOLO', 1, 0, 1, '0,0 %'],
-            ])->assertExitCode(0);
+            ->expectsTable(['Forno nel Google Sheet', 'Movimenti', 'Con FORNOKING500 acceso (±20 min)',
+                'Con FORNOKING500 spento da 1 h prima a 1 h dopo', 'Tempo FORNOKING500 acceso con movimenti del forno (±90 min)'], [
+                    ['FORNO GRANDE', 1, '100,0 %', '0,0 %', '100,0 %'], ['FORNO GRANDE 2', 0, 'n.d.', 'n.d.', '0,0 %'],
+                    ['FORNO PICCOLO', 1, '0,0 %', '100,0 %', '25,0 %'],
+                ])->assertExitCode(0);
     }
 }
