@@ -207,10 +207,21 @@ class RegistroTostature
 
     public function pdf(Tostatura $t, bool $bozza = false): string
     {
+        // Cartelle di lavoro dentro storage/ (scrivibile dal pool IIS): la cartella temporanea di sistema e vendor/
+        // possono non esserlo per l'utente del sito.
+        $temp = storage_path('app/dompdf/tmp');
+        $font = storage_path('app/dompdf/font');
+        foreach ([$temp, $font] as $cartella) {
+            if (! is_dir($cartella)) {
+                mkdir($cartella, 0775, true);
+            }
+        }
         $opzioni = new Options;
         $opzioni->set('defaultFont', 'DejaVu Sans');
         $opzioni->set('isRemoteEnabled', false);
-        $opzioni->setChroot(base_path());
+        $opzioni->setTempDir($temp);
+        $opzioni->setFontCache($font);
+        $opzioni->setChroot([base_path(), $temp, $font]);
         $dompdf = new Dompdf($opzioni);
         $dompdf->setPaper('A4');
         $dompdf->loadHtml(view('tostatura.pdf', ['t' => $t, 'v' => $this->valuta($t), 'bozza' => $bozza])->render());
