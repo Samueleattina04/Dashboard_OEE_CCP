@@ -20,6 +20,10 @@
     </div>
 </div>
 @if ($t->modificabile()) @include('tostatura._forno') @endif
+@if ($t->registrazione_interrotta_il)
+    <div class="banda errore">⏹ <strong>Lettura al minuto interrotta il {{ $ora('registrazione_interrotta_il') }}</strong>
+        (nessuna temperatura registrata da quel minuto).<br>Motivo: {{ $t->registrazione_motivo }}</div>
+@endif
 @if ($t->modificabile() && $t->lotto === '' && $u->puoRegistrareTostatura())
     <div class="banda avviso">
         @if ($lottiPiano)
@@ -221,7 +225,7 @@
     <table>
         <thead><tr><th>Quando</th><th>Chi</th><th>Azione</th><th>Dettagli</th><th>Motivo</th></tr></thead>
         <tbody>@foreach ($t->eventi as $e)
-            <tr><td>{{ $F::oraLocale($e->getRawOriginal('creato_il'), 'd/m/Y H:i:s') }}</td><td>{{ $e->utente?->name }}</td><td>{{ $nomiAzioni[$e->azione] ?? $e->azione }}</td>
+            <tr><td>{{ $F::oraLocale($e->getRawOriginal('creato_il'), 'd/m/Y H:i:s') }}</td><td>{{ $e->user_id ? $e->utente?->name : 'sistema (automatico)' }}</td><td>{{ $nomiAzioni[$e->azione] ?? $e->azione }}</td>
                 <td class="piccolo">
                     @if (isset($e->dettagli['valore']))
                         {{ $F::oraLocale($e->dettagli['valore'], 'd/m/Y H:i') }} ({{ $e->dettagli['modo'] === 'manuale' ? 'inserito a mano' : 'pulsante' }})@if ($e->dettagli['precedente']) · prima: {{ $F::oraLocale($e->dettagli['precedente'], 'd/m/Y H:i') }}@endif
@@ -231,6 +235,8 @@
                         Lotto {{ $e->dettagli['decisione'] }} · esito {{ $e->dettagli['esito'] }}@if ($e->dettagli['nc_numero']) · NC {{ $e->dettagli['nc_numero'] }}@endif
                     @elseif ($e->azione === 'fase_annullata')
                         {{ $fasi[$e->dettagli['campo']] ?? $e->dettagli['campo'] }} · era {{ $F::oraLocale($e->dettagli['precedente'], 'd/m/Y H:i') }}
+                    @elseif ($e->azione === 'registrazione_interrotta')
+                        dal minuto {{ $F::oraLocale($e->dettagli['minuto'], 'd/m/Y H:i') }}
                     @elseif ($e->azione === 'creata')
                         {{ $e->dettagli['lotto'] }} · {{ $e->dettagli['ricetta'] }}@if ($e->dettagli['gs_piano_id']) · piano GS {{ $e->dettagli['gs_piano_id'] }}@endif
                     @elseif (isset($e->dettagli['esito']))

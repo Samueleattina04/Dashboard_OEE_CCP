@@ -4,6 +4,7 @@ namespace App\Services\Tostatura;
 
 use App\Models\AbbinamentoMacchinario;
 use App\Models\Tostatura;
+use App\Support\Formato;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Collection;
@@ -45,6 +46,35 @@ class ControlloFoglio
     {
         return DB::table('gs_movimenti')->where('id_piano', $idPiano)->where('operazione', 'CARICO')->whereNotNull('lotto')
             ->where('lotto', '!=', '')->orderBy('avvenuto_il')->pluck('lotto')->unique()->values()->all();
+    }
+
+    /**
+     * Il piano è chiuso se TUTTE le condizioni sono vere: Finito nel Google Sheet, ultimo movimento SCARICO,
+     * saldo (kg CARICO - kg SCARICO) entro la tolleranza. Restituisce il motivo (testo) se chiuso, altrimenti null.
+     */
+    public function chiusuraPiano(string $idPiano): ?string
+    {
+        $piano = DB::table('gs_piani')->where('id', $idPiano)->first();
+        if (! $piano || ! $piano->finito) {
+            return null;
+        }
+        $ultimo = DB::table('gs_movimenti')->where('id_piano', $idPiano)->orderByDesc('avvenuto_il')->orderByDesc('riga')->first();
+        if (! $ultimo || $ultimo->operazione !== 'SCARICO') {
+            return null;
+        }
+        $kg = DB::table('gs_movimenti')->where('id_piano', $idPiano)
+            ->selectRaw("SUM(CASE WHEN operazione = 'CARICO' THEN kg ELSE 0 END) AS caricati, SUM(CASE WHEN operazione = 'SCARICO' THEN kg ELSE 0 END) AS scaricati")
+            ->first();
+        $saldo = (float) $kg->caricati - (float) $kg->scaricati;
+        $tolleranza = (float) config('tostatura.saldo_tolleranza_kg', 50);
+        if (abs($saldo) > $tolleranza) {
+            return null;
+        }
+
+        return "Piano {$idPiano} chiuso nel Google Sheet: Finito"
+            .($piano->finito_il ? ' il '.Formato::oraLocale($piano->finito_il, 'd/m/Y H:i') : '')
+            .', ultimo movimento SCARICO del '.Formato::oraLocale($ultimo->avvenuto_il, 'd/m/Y H:i')
+            .', saldo '.number_format($saldo, 1, ',', '.').' kg (tolleranza ±'.number_format($tolleranza, 0, ',', '.').' kg).';
     }
 
     /** @return array{movimenti: Collection, verifiche: list<array{livello:string, testo:string}>} */

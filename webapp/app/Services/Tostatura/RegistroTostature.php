@@ -217,6 +217,16 @@ class RegistroTostature
         });
     }
 
+    /** La lettura al minuto si ferma per questa registrazione (azione di sistema, senza utente). */
+    public function interrompiRegistrazione(Tostatura $t, DateTimeImmutable $minuto, string $motivo): void
+    {
+        DB::transaction(function () use ($t, $minuto, $motivo) {
+            $t->forceFill(['registrazione_interrotta_il' => $minuto->format('Y-m-d H:i:s'), 'registrazione_motivo' => mb_substr($motivo, 0, 500)])->save();
+            $t->eventi()->create(['user_id' => null, 'azione' => 'registrazione_interrotta', 'dettagli' => ['minuto' => $minuto->format('Y-m-d H:i:s')],
+                'motivo' => mb_substr($motivo, 0, 500), 'creato_il' => now()->utc()->format('Y-m-d H:i:s.v')]);
+        });
+    }
+
     /** Restituisce all'operatore una registrazione confermata ma non ancora approvata. */
     public function riapri(Tostatura $t, User $utente, ?string $motivo): void
     {

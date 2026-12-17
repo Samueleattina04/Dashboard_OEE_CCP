@@ -82,6 +82,61 @@ class TostaturaTest extends TestCase
         $this->artisan('forno:campiona')->expectsOutputToContain('(0 valide')->assertExitCode(0);
     }
 
+    public function test_lettura_al_minuto_si_ferma_quando_il_piano_e_chiuso(): void
+    {
+        $log = storage_path('logs/test-forno.log');
+        @unlink($log);
+        config(['logging.channels.forno' => ['driver' => 'single', 'path' => $log, 'level' => 'info']]);
+        $this->app->instance(SorgenteNetProLive::class, new FornoFinto);
+        $op = User::factory()->create(['ruolo' => 'operatore']);
+        $ricetta = RicettaTostatura::create(['codice' => '140x20', 'temperatura_c' => 140, 'permanenza_min' => 20, 'limite_critico_c' => 140]);
+        $this->travelTo($this->utc('2026-11-20 06:50:00'));
+        $this->piano('P1', ['L1']);   // 500 kg caricati
+        $this->actingAs($op)->post('/tostatura', ['gs_piano_id' => 'P1', 'lotto' => 'L1', 'ricetta_id' => $ricetta->id])->assertSessionHasNoErrors();
+        $t = Tostatura::firstOrFail();
+        $this->artisan('forno:campiona')->expectsOutputToContain('2 letture salvate')->assertExitCode(0);
+
+        $scarico = fn (string $id, float $kg, string $quando) => DB::table('gs_movimenti')->insert(['id' => $id, 'id_piano' => 'P1',
+            'macchinario' => 'FORNO GRANDE', 'operazione' => 'SCARICO', 'lotto' => 'L1', 'kg' => $kg, 'avvenuto_il' => $quando]);
+
+        // Scaricato ma piano non ancora Finito: si registra
+        $scarico('s1', 400, '2026-11-20 06:40:00');
+        $this->travel(1)->minutes();
+        $this->artisan('forno:campiona')->expectsOutputToContain('2 letture salvate')->assertExitCode(0);
+
+        // Finito ma saldo 100 kg oltre la tolleranza (50): si registra
+        DB::table('gs_piani')->where('id', 'P1')->update(['finito' => true, 'finito_il' => '2026-11-20 06:45:00']);
+        $this->travel(1)->minutes();
+        $this->artisan('forno:campiona')->expectsOutputToContain('2 letture salvate')->assertExitCode(0);
+
+        // Con tolleranza 120 kg il piano risulta chiuso: lettura interrotta, motivo registrato
+        config(['tostatura.saldo_tolleranza_kg' => 120]);
+        $this->travel(1)->minutes();
+        $this->artisan('forno:campiona')->expectsOutputToContain('minuto non registrato')->assertExitCode(0);
+        $t->refresh();
+        $this->assertSame('2026-11-20 06:53:00', $t->getRawOriginal('registrazione_interrotta_il'));
+        $this->assertStringContainsString('saldo 100,0 kg', $t->registrazione_motivo);
+        $this->assertSame(6, DB::table('forno_letture')->count());
+        $this->assertSame('registrazione_interrotta', $t->eventi->last()->azione);
+        $this->actingAs($op)->get("/tostatura/{$t->id}")->assertOk()->assertSee('Lettura al minuto interrotta il 20/11/2026 07:53')
+            ->assertSee('ultimo movimento SCARICO');
+        $this->assertStringContainsString('non registrato', file_get_contents($log));
+
+        // Resta ferma anche se il piano venisse riaperto, finché non si crea una nuova registrazione
+        DB::table('gs_piani')->where('id', 'P1')->update(['finito' => false]);
+        $this->travel(1)->minutes();
+        $this->artisan('forno:campiona')->expectsOutputToContain('minuto non registrato')->assertExitCode(0);
+        $this->assertSame(6, DB::table('forno_letture')->count());
+
+        // Ultimo movimento CARICO: il piano non è chiuso → nuova registrazione e lettura ripresa
+        $this->piano('P2', ['L2']);
+        $this->actingAs($op)->post('/tostatura', ['gs_piano_id' => 'P2', 'lotto' => 'L2', 'ricetta_id' => $ricetta->id])->assertSessionHasNoErrors();
+        DB::table('gs_piani')->where('id', 'P2')->update(['finito' => true]);
+        $this->travel(1)->minutes();
+        $this->artisan('forno:campiona')->expectsOutputToContain('2 letture salvate')->assertExitCode(0);
+        @unlink($log);
+    }
+
     public function test_valutazione_ccp(): void
     {
         $x = $this->utc('2026-11-20 07:00:20');

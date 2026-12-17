@@ -177,7 +177,7 @@ button.fase-4 { --fase: #15803d; }
 button.fase.adesso { background: var(--fase); color: #fff; font-size: 1.3rem; padding: 1.1rem 1rem; box-shadow: 0 0 0 4px color-mix(in srgb, var(--fase) 30%, transparent); }
 button.fase.fatta { background: var(--superficie); color: var(--testo-2); opacity: 1; cursor: default; }
 button.fase.fatta strong { color: var(--fase); }
-button.fase.futura { background: transparent; color: var(--testo-3); border-style: dashed; opacity: .6; }
+button.fase.futura { background: transparent; color: var(--testo-3); border-style: dashed; border-left-style: solid; opacity: .6; }
 details { margin: .4rem 0; } summary { cursor: pointer; color: var(--accento); }
 table.letture tr.fuori td { color: var(--testo-3); background: var(--sfondo); }
 table.letture tr.segna td { font-weight: 700; }

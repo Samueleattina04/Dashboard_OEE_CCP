@@ -52,6 +52,15 @@ return [
 
     'channels' => [
 
+        // Lettura al minuto del forno: minuti non registrati e motivo (piano chiuso nel Google Sheet)
+        'forno' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/forno.log'),
+            'level' => 'info',
+            'days' => 400,
+            'replace_placeholders' => true,
+        ],
+
         // Registro delle query eseguite sul MES (evidenza di sola lettura, Fase 4)
         'mes' => [
             'driver' => 'daily',

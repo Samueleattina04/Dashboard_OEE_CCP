@@ -14,6 +14,10 @@ return [
     // Una lettura è valida solo se il PLC l'ha aggiornata da non più di questi secondi (FIOLINES.FREADDATE).
     'lettura_valida_secondi' => (int) env('TOSTATURA_LETTURA_VALIDA_SECONDI', 120),
 
+    // La lettura al minuto si ferma quando il piano dell'ultima registrazione è chiuso nel Google Sheet:
+    // Finito = vero, ultimo movimento SCARICO e saldo (kg caricati - kg scaricati) entro questa tolleranza.
+    'saldo_tolleranza_kg' => (float) env('OEE_SALDO_TOLLERANZA_KG', 50),
+
     // Righe in grigio mostrate nel report prima di X (riscaldamento) e dopo Y (svuotamento).
     'minuti_prima_x' => 10,
     'minuti_dopo_y' => 5,

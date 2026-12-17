@@ -34,16 +34,28 @@ escluse foto e testo OCR.
   rilasciare il lotto serve una motivazione scritta della Qualità.
 - **Questo storico esiste solo nella dashboard**: il backup giornaliero di `dashboard_oee` è quindi obbligatorio.
 - Resta valida la richiesta a Qualitas di portare lo storico FDI del forno a 1 minuto: a quel punto si potrà confrontare.
+- **Arresto della lettura a piano chiuso.** Prima di ogni minuto `forno:campiona` guarda l'ultima registrazione del forno.
+  Se ha un piano del Google Sheet e quel piano ha **tutte** queste condizioni, la lettura si ferma:
+  `Finito` = vero, ultimo movimento = `SCARICO`, saldo (kg CARICO − kg SCARICO) entro `OEE_SALDO_TOLLERANZA_KG` (50 kg).
+  Il minuto e il motivo vengono salvati sulla registrazione (banda rossa nella sua pagina, evento nello storico) e ogni minuto
+  non registrato è scritto in `storage\logs\forno-AAAA-MM-GG.log`. La lettura riparte quando si crea una nuova registrazione
+  con un piano aperto. Le registrazioni senza piano (precedenti a questa regola) non fermano la lettura.
+  Il Google Sheet viene importato ogni `GOOGLE_SHEETS_MINUTI`: la chiusura del piano si vede solo dopo l'importazione.
 
 ## 3. Flusso di lavoro
 
-1. **Operatore** (ruolo *Operatore forno*, oppure Qualità): *Nuova tostatura* → sceglie il piano dal Google Sheet (precompila
-   lotto e prodotto) → sceglie la ricetta → *Crea e segna inizio riscaldamento*.
-2. Quando entra il primo prodotto preme **X**, quando esce l'ultimo preme **Y**. Un orario dimenticato si inserisce a mano
-   con **motivo obbligatorio** (resta nello storico della registrazione).
+1. **Operatore** (ruolo *Operatore forno*, oppure Qualità): *Nuova tostatura* → **Utilizza** su un piano dei
+   *Piani recenti nel Google Sheet* (solo piani **non finiti** del macchinario collegato al forno in *Configurazione →
+   Macchinari MES e Google Sheet*) → lotto tra quelli caricati nel piano, prodotto dal piano (non modificabili a mano) →
+   ricetta → *Crea e registra Inizio Riscaldamento*. Se il piano non ha ancora carichi, il lotto si sceglie dopo (prima della conferma).
+2. Le fasi si registrano **in ordine** (anche il server rifiuta una fase fuori sequenza): 1. *Inizio Riscaldamento* →
+   2. *Ingresso Primo Prodotto* (ora X) → 3. *Uscita Ultimo Prodotto* (ora Y) → 4. *Conferma Operatore Tostatura*.
+   Un orario dimenticato o da correggere si inserisce a mano con **motivo obbligatorio**; l'ultima fase si può **annullare**
+   con motivo (il valore annullato resta nello storico). Le registrazioni nate prima di questa regola proseguono dall'ultima
+   fase registrata.
 3. Se il forno si ferma (es. di notte) e poi riparte, si chiude la registrazione con Y e se ne apre una nuova per lo stesso lotto:
    ogni report copre un solo ciclo continuo X → Y.
-4. **Conferma come operatore** = firma dell'operatore. Da qui la registrazione non è più modificabile.
+4. **Conferma Operatore Tostatura** = firma dell'operatore. Da qui la registrazione non è più modificabile.
 5. **Qualità (CQ-FG)**: controlla esito e letture, poi *Lotto RILASCIATO* o *Lotto BLOCCATO* (con n. NC). Può anche
    restituire la registrazione all'operatore con un motivo. L'approvatore deve essere **diverso** dall'operatore.
 6. All'approvazione il PDF viene **generato una volta e archiviato** (`storage\app\private\ccp\tostatura`) con l'impronta

@@ -21,6 +21,11 @@ class CampionaForno extends Command
 
             return self::FAILURE;
         }
+        if ($r['ferma'] !== null) {
+            $this->warn("Forno: minuto non registrato ({$r['ferma']})");
+
+            return self::SUCCESS;
+        }
         $this->info("Forno: {$r['salvate']} letture salvate ({$r['valide']} valide, {$r['gia_presenti']} già presenti per questo minuto)");
 
         return self::SUCCESS;

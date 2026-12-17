@@ -217,6 +217,8 @@ class TostaturaController extends Controller
             'macchina' => config('tostatura.macchina'), 'segnale' => config('tostatura.segnale_ccp'), 'ultima' => $ultima,
             'eta_minuti' => $ultima ? (int) floor((now()->utc()->getTimestamp() - (new DateTimeImmutable($ultima->minuto, new DateTimeZone('UTC')))->getTimestamp()) / 60) : null,
             'valide_ultima_ora' => (clone $base)->where('minuto', '>=', $daOra)->where('valida', true)->count(),
+            // Lettura fermata di proposito (piano chiuso): l'ultima registrazione del forno lo indica
+            'ferma' => Tostatura::where('macchina', config('tostatura.macchina'))->orderByDesc('id')->first(['id', 'registrazione_interrotta_il', 'registrazione_motivo']),
         ];
     }
 
