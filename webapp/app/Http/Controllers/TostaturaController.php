@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AbbinamentoMacchinario;
 use App\Models\AuditModifica;
 use App\Models\RicettaTostatura;
 use App\Models\Tostatura;
@@ -61,7 +62,7 @@ class TostaturaController extends Controller
         return view('tostatura.nuova', [
             'piani' => $piani, 'scelto' => $scelto,
             'ricette' => RicettaTostatura::where('attiva', true)->orderBy('codice')->get(),
-            'macchinario' => config('tostatura.gs_macchinario_forno'), 'forno' => $this->statoForno(),
+            'macchinario' => AbbinamentoMacchinario::gsDi(), 'forno' => $this->statoForno(),
         ]);
     }
 
@@ -69,9 +70,8 @@ class TostaturaController extends Controller
     {
         $this->richiedi($request->user()->puoRegistrareTostatura());
         $dati = $request->validate([
-            'lotto' => ['required', 'string', 'max:80'], 'prodotto' => ['required', 'string', 'max:200'],
+            'gs_piano_id' => ['required', 'string', 'max:20'], 'lotto' => ['nullable', 'string', 'max:80'],
             'ricetta_id' => ['required', 'integer', Rule::exists('ricette_tostatura', 'id')->where('attiva', true)],
-            'gs_piano_id' => ['nullable', 'string', 'max:20'],
             'avvia' => ['nullable', Rule::in(['riscaldamento_il'])],
         ]);
         $t = $this->registro->crea($dati, $request->user());
@@ -90,6 +90,7 @@ class TostaturaController extends Controller
             't' => $tostatura, 'v' => $this->registro->valuta($tostatura), 'controllo' => $foglio->controlla($tostatura),
             'ricette' => RicettaTostatura::where('attiva', true)->orWhere('id', $tostatura->ricetta_id)->orderBy('codice')->get(),
             'forno' => $this->statoForno(), 'campiOra' => RegistroTostature::CAMPI_ORA, 'fasi' => RegistroTostature::FASI,
+            'lottiPiano' => $tostatura->gs_piano_id ? $foglio->lottiDelPiano($tostatura->gs_piano_id) : [],
         ]);
     }
 
@@ -111,7 +112,7 @@ class TostaturaController extends Controller
     {
         $this->richiedi($request->user()->puoRegistrareTostatura());
         $dati = $request->validate([
-            'lotto' => ['required', 'string', 'max:80'], 'prodotto' => ['required', 'string', 'max:200'],
+            'lotto' => ['required', 'string', 'max:80'], 'prodotto' => ['nullable', 'string', 'max:200'],
             'ricetta_id' => ['required', 'integer', Rule::exists('ricette_tostatura', 'id')], 'motivo' => ['nullable', 'string', 'max:500'],
         ]);
         $this->registro->modificaDati($tostatura, $dati, $request->user(), $dati['motivo'] ?? null);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domain\StatoMacchina;
 use App\Http\Controllers\Controller;
+use App\Models\AbbinamentoMacchinario;
 use App\Models\AuditModifica;
 use App\Models\CalendarioTurni;
 use App\Models\CapacitaNominale;
@@ -47,7 +48,35 @@ class ConfigurazioneController extends Controller
             'nonConfigurate' => DB::table('netpro_macchine')->whereNotIn('codice', $macchine->pluck('codice'))
                 ->orderBy('codice')->get(['codice', 'descrizione', 'centro']),
             'stati' => StatoMacchina::cases(),
+            'abbinamenti' => AbbinamentoMacchinario::orderBy('macchina_mes')->get(),
+            'codiciMes' => DB::table('netpro_macchine')->pluck('codice')->merge($macchine->pluck('codice'))->unique()->sort()->values(),
+            'nomiGs' => DB::table('gs_piani')->distinct()->pluck('macchinario')->merge(config('tostatura.gs_macchinari', []))->unique()->sort()->values(),
         ]);
+    }
+
+    /** Collega (o ricollega) una macchina del MES al nome del macchinario nel Google Sheet. */
+    public function salvaAbbinamento(Request $request)
+    {
+        $dati = $request->validate([
+            'macchina_mes' => ['required', 'string', 'max:40'],
+            'gs_macchinario' => ['required', 'string', 'max:60'],
+        ]);
+        $dati = array_map('trim', $dati);
+        $esistente = AbbinamentoMacchinario::where('macchina_mes', $dati['macchina_mes'])->first();
+        $prima = $esistente?->toArray();
+        $a = AbbinamentoMacchinario::updateOrCreate(['macchina_mes' => $dati['macchina_mes']], ['gs_macchinario' => $dati['gs_macchinario']]);
+        Audit::registra($esistente ? 'modifica' : 'creazione', $a, $prima);
+
+        return back()->with('ok', "{$a->macchina_mes} collegata a \"{$a->gs_macchinario}\" del Google Sheet.");
+    }
+
+    public function eliminaAbbinamento(AbbinamentoMacchinario $abbinamento)
+    {
+        $prima = $abbinamento->toArray();
+        Audit::registra('eliminazione', $abbinamento, $prima);
+        $abbinamento->delete();
+
+        return back()->with('ok', "Collegamento di {$prima['macchina_mes']} rimosso.");
     }
 
     public function audit()

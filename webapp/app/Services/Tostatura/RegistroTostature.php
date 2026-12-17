@@ -3,6 +3,7 @@
 namespace App\Services\Tostatura;
 
 use App\Domain\ValutazioneTostatura;
+use App\Models\AbbinamentoMacchinario;
 use App\Models\RicettaTostatura;
 use App\Models\Tostatura;
 use App\Models\User;
@@ -67,18 +68,34 @@ class RegistroTostature
         return $ultima;
     }
 
+    /**
+     * Nuova registrazione: lotto e prodotto vengono SOLO da un piano recente non finito del forno nel Google Sheet.
+     * Se il piano non ha ancora carichi, il lotto resta da scegliere (tra i lotti del piano) prima della conferma.
+     */
     public function crea(array $dati, User $utente): Tostatura
     {
         $ricetta = RicettaTostatura::where('attiva', true)->findOrFail($dati['ricetta_id']);
+        $piano = app(ControlloFoglio::class)->pianiRecenti()->firstWhere('id', $dati['gs_piano_id'] ?? null);
+        if ($piano === null) {
+            throw ValidationException::withMessages(['gs_piano_id' => 'Scegli un piano non finito del '.AbbinamentoMacchinario::gsDi()
+                .' tra i "Piani recenti nel Google Sheet".']);
+        }
+        $lotto = trim((string) ($dati['lotto'] ?? ''));
+        if ($piano->lotti !== [] && ! in_array($lotto, $piano->lotti, true)) {
+            throw ValidationException::withMessages(['lotto' => 'Scegli uno dei lotti caricati nel piano.']);
+        }
+        if ($piano->lotti === []) {
+            $lotto = '';
+        }
 
-        return DB::transaction(function () use ($dati, $ricetta, $utente) {
+        return DB::transaction(function () use ($piano, $lotto, $ricetta, $utente) {
             $t = Tostatura::create([
                 'macchina' => config('tostatura.macchina'),
-                'lotto' => trim($dati['lotto']),
-                'prodotto' => trim($dati['prodotto']),
+                'lotto' => $lotto,
+                'prodotto' => (string) $piano->prodotto,
                 'ricetta_id' => $ricetta->id,
                 'ricetta' => self::copiaRicetta($ricetta),
-                'gs_piano_id' => $dati['gs_piano_id'] ?? null,
+                'gs_piano_id' => $piano->id,
                 'creata_da' => $utente->id,
             ])->refresh();
             $this->evento($t, $utente, 'creata', ['lotto' => $t->lotto, 'prodotto' => $t->prodotto, 'ricetta' => $ricetta->codice,
@@ -141,11 +158,22 @@ class RegistroTostature
         $this->richiediAperta($t);
         $ricetta = RicettaTostatura::findOrFail($dati['ricetta_id']);
         $prima = ['lotto' => $t->lotto, 'prodotto' => $t->prodotto, 'ricetta' => $t->ricetta['codice'] ?? null];
-        $dopo = ['lotto' => trim($dati['lotto']), 'prodotto' => trim($dati['prodotto']), 'ricetta' => $ricetta->codice];
+        $dopo = ['lotto' => trim((string) ($dati['lotto'] ?? '')), 'prodotto' => trim((string) ($dati['prodotto'] ?? '')), 'ricetta' => $ricetta->codice];
+        if ($t->gs_piano_id) {
+            // Registrazione legata a un piano: prodotto dal piano, lotto solo tra quelli caricati nel piano
+            $dopo['prodotto'] = $t->prodotto;
+            if (! in_array($dopo['lotto'], app(ControlloFoglio::class)->lottiDelPiano($t->gs_piano_id), true)) {
+                throw ValidationException::withMessages(['lotto' => 'Scegli uno dei lotti caricati nel piano del Google Sheet.']);
+            }
+        }
+        if ($dopo['lotto'] === '' || $dopo['prodotto'] === '') {
+            throw ValidationException::withMessages(['lotto' => 'Lotto e prodotto sono obbligatori.']);
+        }
         if ($prima === $dopo) {
             return;
         }
-        if (blank($motivo)) {
+        $primaScelta = $prima['lotto'] === '' && $prima['prodotto'] === $dopo['prodotto'] && $prima['ricetta'] === $dopo['ricetta'];
+        if (blank($motivo) && ! $primaScelta) {   // la prima scelta del lotto non è una correzione
             throw ValidationException::withMessages(['motivo' => 'Indica il motivo della modifica.']);
         }
         DB::transaction(function () use ($t, $ricetta, $utente, $prima, $dopo, $motivo) {
@@ -161,6 +189,9 @@ class RegistroTostature
         $this->richiediAperta($t);
         if (! $t->ora_x || ! $t->ora_y || self::faseCorrente($t) !== 'conferma') {
             throw ValidationException::withMessages(['conferma' => 'Per confermare servono prima Ingresso Primo Prodotto e Uscita Ultimo Prodotto.']);
+        }
+        if (blank($t->lotto)) {
+            throw ValidationException::withMessages(['conferma' => 'Scegli prima il lotto (tra quelli caricati nel piano).']);
         }
         DB::transaction(function () use ($t, $utente) {
             $t->forceFill(['stato' => 'confermata', 'operatore_id' => $utente->id, 'confermata_il' => now()->utc()])->save();

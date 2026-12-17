@@ -27,6 +27,33 @@
         <span class="piccolo muto">Il job automatico gira ogni 15 minuti; per lo storico iniziale usare il comando <code>php artisan mes:storico</code>.</span></form>
 </section>
 
+<section class="pannello">
+    <h2>Macchinari MES e Google Sheet</h2>
+    <p class="piccolo muto">Collega il codice della macchina nel MES al nome del macchinario nel Google Sheet "Madero Tracking Omni".
+        La tostatura di {{ config('tostatura.macchina') }} usa solo i piani del macchinario collegato.</p>
+    <table>
+        <thead><tr><th>Macchina MES</th><th>Macchinario nel Google Sheet</th><th></th></tr></thead>
+        <tbody>
+        @forelse ($abbinamenti as $a)
+            <tr><td>{{ $a->macchina_mes }}</td><td>{{ $a->gs_macchinario }}</td>
+                <td><form method="post" action="{{ route('admin.abbinamento.elimina', $a) }}" onsubmit="return confirm('Rimuovere il collegamento di {{ $a->macchina_mes }}?')">
+                    @csrf @method('DELETE')<button class="pericolo">Rimuovi</button></form></td></tr>
+        @empty
+            <tr><td colspan="3" class="muto">Nessun collegamento.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+    <form method="post" action="{{ route('admin.abbinamento.salva') }}" class="riga-flex" style="margin-top:.75rem;align-items:end">
+        @csrf
+        <label>Macchina MES<input name="macchina_mes" list="codici-mes" required maxlength="40" placeholder="es. FORNOKING500"></label>
+        <datalist id="codici-mes">@foreach ($codiciMes as $c)<option value="{{ $c }}">@endforeach</datalist>
+        <label>Macchinario Google Sheet<input name="gs_macchinario" list="nomi-gs" required maxlength="60" placeholder="es. FORNO GRANDE"></label>
+        <datalist id="nomi-gs">@foreach ($nomiGs as $n)<option value="{{ $n }}">@endforeach</datalist>
+        <button class="secondario">Collega</button>
+        <span class="piccolo muto">Se la macchina è già collegata, il nome viene sostituito. Ogni modifica è nello storico.</span>
+    </form>
+</section>
+
 @if ($nonConfigurate->isNotEmpty())
 <section class="pannello">
     <h2>Macchine NetPro non ancora in dashboard ({{ $nonConfigurate->count() }})</h2>

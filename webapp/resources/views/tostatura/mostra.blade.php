@@ -1,5 +1,5 @@
 @extends('layout')
-@section('titolo', 'Tostatura '.$t->lotto)
+@section('titolo', 'Tostatura '.($t->lotto ?: 'n. '.$t->id))
 @section('contenuto')
 @php
     $F = \App\Support\Formato::class;
@@ -13,13 +13,26 @@
 @endphp
 <p><a href="{{ route('tostatura.index') }}">← Tostature</a></p>
 <div class="riga-flex" style="justify-content:space-between;align-items:center">
-    <h1>Lotto {{ $t->lotto }} <span class="muto">· registrazione n. {{ $t->id }}</span></h1>
+    <h1>Lotto {{ $t->lotto ?: 'da scegliere' }} <span class="muto">· registrazione n. {{ $t->id }}</span></h1>
     <div class="riga-flex" style="align-items:center">
         <span class="etichetta-stato">{{ \App\Models\Tostatura::STATI[$t->stato] }}</span>
         @if ($t->ora_x)<a class="bottone secondario" href="{{ route('tostatura.pdf', $t) }}" target="_blank">{{ $t->stato === 'approvata' ? 'PDF archiviato' : 'Anteprima PDF' }}</a>@endif
     </div>
 </div>
 @if ($t->modificabile()) @include('tostatura._forno') @endif
+@if ($t->modificabile() && $t->lotto === '' && $u->puoRegistrareTostatura())
+    <div class="banda avviso">
+        @if ($lottiPiano)
+            <form method="post" action="{{ route('tostatura.dati', $t) }}" class="riga-flex" style="align-items:end">
+                @csrf<input type="hidden" name="ricetta_id" value="{{ $t->ricetta_id }}">
+                <label>Scegli il lotto caricato nel piano<select name="lotto" required>@foreach ($lottiPiano as $l)<option value="{{ $l }}">{{ $l }}</option>@endforeach</select></label>
+                <button>Imposta lotto</button>
+            </form>
+        @else
+            Lotto da scegliere: il piano {{ $t->gs_piano_id }} non ha ancora carichi nel Google Sheet (importato ogni {{ config('tostatura.google.minuti') }} minuti). Serve prima della conferma.
+        @endif
+    </div>
+@endif
 @if ($t->modificabile() && $t->ora_x && ! $t->ora_y && $r && $r['durata_minuti'] > 12 * 60)
     <div class="banda avviso">⚠ Tostatura in corso da <strong>{{ intdiv($r['durata_minuti'], 60) }} ore</strong>: l'ora Y non è stata registrata?
         Se il forno è stato svuotato, inserisci l'ora Y a mano con il motivo. Se il lavoro è ripreso dopo una fermata, chiudi questa registrazione e aprine una nuova per lo stesso lotto.</div>
@@ -29,7 +42,8 @@
 <section class="pannello">
     <table class="scheda-dati">
         <tr><th>Forno</th><td>{{ $t->macchina }}</td></tr>
-        <tr><th>Lotto</th><td>{{ $t->lotto }}</td></tr>
+        <tr><th>Lotto</th><td>{{ $t->lotto ?: 'da scegliere' }}</td></tr>
+        @if ($t->gs_piano_id)<tr><th>Piano Google Sheet</th><td>{{ $t->gs_piano_id }}</td></tr>@endif
         <tr><th>Prodotto</th><td>{{ $t->prodotto }}</td></tr>
         <tr><th>Ricetta impostata</th><td>{{ \App\Models\RicettaTostatura::etichettaDa($t->ricetta) }}</td></tr>
         <tr><th>Inizio riscaldamento</th><td>{{ $ora('riscaldamento_il') ?? 'non registrato' }}</td></tr>
@@ -108,8 +122,15 @@
             <summary>Modifica lotto, prodotto o ricetta</summary>
             <form method="post" action="{{ route('tostatura.dati', $t) }}" class="modulo">
                 @csrf
-                <label>Lotto<input name="lotto" value="{{ $t->lotto }}" required maxlength="80"></label>
-                <label>Prodotto<input name="prodotto" value="{{ $t->prodotto }}" required maxlength="200"></label>
+                @if ($t->gs_piano_id)
+                    <label>Lotto (tra quelli caricati nel piano)<select name="lotto" required>
+                        @foreach (array_unique(array_filter([$t->lotto, ...$lottiPiano])) as $l)<option value="{{ $l }}" @selected($l === $t->lotto)>{{ $l }}</option>@endforeach
+                    </select></label>
+                    <label>Prodotto (dal piano)<input value="{{ $t->prodotto }}" readonly></label>
+                @else
+                    <label>Lotto<input name="lotto" value="{{ $t->lotto }}" required maxlength="80"></label>
+                    <label>Prodotto<input name="prodotto" value="{{ $t->prodotto }}" required maxlength="200"></label>
+                @endif
                 <label>Ricetta<select name="ricetta_id">@foreach ($ricette as $ri)<option value="{{ $ri->id }}" @selected($ri->id === $t->ricetta_id)>{{ $ri->etichetta() }}</option>@endforeach</select></label>
                 <label>Motivo (obbligatorio)<input name="motivo" required maxlength="500"></label>
                 <button class="secondario">Salva</button>

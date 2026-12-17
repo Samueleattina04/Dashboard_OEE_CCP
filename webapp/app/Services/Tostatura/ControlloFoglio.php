@@ -2,6 +2,7 @@
 
 namespace App\Services\Tostatura;
 
+use App\Models\AbbinamentoMacchinario;
 use App\Models\Tostatura;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -14,12 +15,15 @@ use Illuminate\Support\Facades\DB;
  */
 class ControlloFoglio
 {
-    /** Piani recenti del forno con i lotti caricati, per la scelta rapida nella nuova registrazione. */
+    /**
+     * Piani recenti NON finiti del forno (macchinario abbinato al MES), con i lotti caricati:
+     * sono l'unica fonte di lotto e prodotto per una nuova registrazione.
+     */
     public function pianiRecenti(int $giorni = 4): Collection
     {
-        $macchinario = config('tostatura.gs_macchinario_forno');
+        $macchinario = AbbinamentoMacchinario::gsDi();
         $da = now()->utc()->subDays($giorni)->format('Y-m-d H:i:s');
-        $piani = DB::table('gs_piani')->where('macchinario', $macchinario)->where('creato_il', '>=', $da)
+        $piani = DB::table('gs_piani')->where('macchinario', $macchinario)->where('finito', false)->where('creato_il', '>=', $da)
             ->orderByDesc('creato_il')->limit(20)->get();
         $movimenti = DB::table('gs_movimenti')->whereIn('id_piano', $piani->pluck('id'))->orderBy('avvenuto_il')->get()->groupBy('id_piano');
 
@@ -29,11 +33,18 @@ class ControlloFoglio
 
             return (object) [
                 'id' => $p->id, 'prodotto' => $p->prodotto, 'creato_il' => $p->creato_il, 'finito' => (bool) $p->finito,
-                'lotti' => $m->pluck('lotto')->filter()->unique()->values()->all(),
+                'lotti' => $carichi->pluck('lotto')->filter()->unique()->values()->all(),
                 'primo_carico' => $carichi->first()->avvenuto_il ?? null,
                 'kg_caricati' => $carichi->sum('kg'),
             ];
         });
+    }
+
+    /** @return list<string> lotti caricati nel piano (LOTTO_OMNI dei CARICO), nell'ordine di carico */
+    public function lottiDelPiano(string $idPiano): array
+    {
+        return DB::table('gs_movimenti')->where('id_piano', $idPiano)->where('operazione', 'CARICO')->whereNotNull('lotto')
+            ->where('lotto', '!=', '')->orderBy('avvenuto_il')->pluck('lotto')->unique()->values()->all();
     }
 
     /** @return array{movimenti: Collection, verifiche: list<array{livello:string, testo:string}>} */
@@ -41,7 +52,7 @@ class ControlloFoglio
     {
         $x = $t->istante('ora_x');
         $y = $t->istante('ora_y');
-        $macchinario = config('tostatura.gs_macchinario_forno');
+        $macchinario = AbbinamentoMacchinario::gsDi($t->macchina);
         $centro = $x ?? new DateTimeImmutable($t->getRawOriginal('created_at') ?: 'now', new DateTimeZone('UTC'));
         $da = $centro->modify('-6 hours');
         $a = ($y ?? $centro)->modify('+6 hours');

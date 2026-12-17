@@ -52,6 +52,18 @@ class TostaturaTest extends TestCase
         return new DateTimeImmutable($s, new DateTimeZone('UTC'));
     }
 
+    /** Piano del Google Sheet (importato) con i suoi carichi. */
+    private function piano(string $id, array $lotti = ['3246-34526280'], string $macchinario = 'FORNO GRANDE', bool $finito = false, string $prodotto = 'Pistacchio California intero'): void
+    {
+        $creato = now()->utc()->subHour();
+        DB::table('gs_piani')->insert(['id' => $id, 'macchinario' => $macchinario, 'prodotto' => $prodotto,
+            'creato_il' => $creato->format('Y-m-d H:i:s'), 'finito' => $finito]);
+        foreach ($lotti as $i => $lotto) {
+            DB::table('gs_movimenti')->insert(['id' => "{$id}-c{$i}", 'id_piano' => $id, 'macchinario' => $macchinario, 'operazione' => 'CARICO',
+                'lotto' => $lotto, 'kg' => 500, 'avvenuto_il' => $creato->copy()->addMinutes(5 + $i)->format('Y-m-d H:i:s')]);
+        }
+    }
+
     public function test_lettura_al_minuto_valida_solo_se_aggiornata_dal_plc(): void
     {
         $finto = new FornoFinto;
@@ -115,9 +127,11 @@ class TostaturaTest extends TestCase
         $this->actingAs($operatore)->get('/tostatura/ricette')->assertForbidden();
 
         $this->travelTo($this->utc('2026-11-20 06:50:05'));
-        $this->actingAs($operatore)->post('/tostatura', ['lotto' => '3246-34526280', 'prodotto' => 'Pistacchio California intero',
-            'ricetta_id' => $ricetta->id, 'avvia' => 'riscaldamento_il'])->assertRedirect();
+        $this->piano('P1');
+        $this->actingAs($operatore)->post('/tostatura', ['gs_piano_id' => 'P1', 'lotto' => '3246-34526280',
+            'ricetta_id' => $ricetta->id, 'avvia' => 'riscaldamento_il'])->assertSessionHasNoErrors()->assertRedirect();
         $t = Tostatura::firstOrFail();
+        $this->assertSame(['3246-34526280', 'Pistacchio California intero', 'P1'], [$t->lotto, $t->prodotto, $t->gs_piano_id]);
         $this->travelTo($this->utc('2026-11-20 07:00:10'));
         $this->actingAs($operatore)->post("/tostatura/{$t->id}/ora", ['campo' => 'ora_x'])->assertSessionHasNoErrors();
         $this->travelTo($this->utc('2026-11-20 07:45:30'));
@@ -161,7 +175,8 @@ class TostaturaTest extends TestCase
         $op = User::factory()->create(['ruolo' => 'operatore']);
         $ricetta = RicettaTostatura::create(['codice' => '140x20', 'temperatura_c' => 140, 'permanenza_min' => 20, 'limite_critico_c' => 140]);
         $this->travelTo($this->utc('2026-11-20 06:50:00'));
-        $this->actingAs($op)->post('/tostatura', ['lotto' => 'L1', 'prodotto' => 'P', 'ricetta_id' => $ricetta->id])->assertSessionHasNoErrors();
+        $this->piano('P1', ['L1']);
+        $this->actingAs($op)->post('/tostatura', ['gs_piano_id' => 'P1', 'lotto' => 'L1', 'ricetta_id' => $ricetta->id])->assertSessionHasNoErrors();
         $t = Tostatura::firstOrFail();
         $this->assertSame('riscaldamento_il', RegistroTostature::faseCorrente($t));
 
@@ -204,13 +219,65 @@ class TostaturaTest extends TestCase
         $this->actingAs($op)->post("/tostatura/{$vecchia->id}/conferma")->assertSessionHasNoErrors();
     }
 
+    public function test_nuova_tostatura_solo_da_piani_non_finiti_del_forno_abbinato(): void
+    {
+        $op = User::factory()->create(['ruolo' => 'operatore']);
+        $admin = User::factory()->create(['ruolo' => 'admin']);
+        $ricetta = RicettaTostatura::create(['codice' => '140x20', 'temperatura_c' => 140, 'permanenza_min' => 20, 'limite_critico_c' => 140]);
+        $this->travelTo($this->utc('2026-11-20 06:50:00'));
+        $this->piano('APERTO', ['L1', 'L2']);
+        $this->piano('FINITO', ['L3'], finito: true, prodotto: 'Piano finito');
+        $this->piano('ALTRO', ['L4'], 'FORNO PICCOLO', prodotto: 'Piano altro forno');
+        $this->piano('VUOTO', []);
+
+        $html = $this->actingAs($op)->get('/tostatura/nuova')->assertOk()->getContent();
+        $this->assertStringContainsString('APERTO', $html);
+        $this->assertStringNotContainsString('Piano finito', $html);
+        $this->assertStringNotContainsString('Piano altro forno', $html);
+
+        $base = ['ricetta_id' => $ricetta->id];
+        $this->actingAs($op)->post('/tostatura', $base + ['lotto' => 'L1'])->assertSessionHasErrors('gs_piano_id');
+        $this->actingAs($op)->post('/tostatura', $base + ['gs_piano_id' => 'FINITO', 'lotto' => 'L3'])->assertSessionHasErrors('gs_piano_id');
+        $this->actingAs($op)->post('/tostatura', $base + ['gs_piano_id' => 'ALTRO', 'lotto' => 'L4'])->assertSessionHasErrors('gs_piano_id');
+        $this->actingAs($op)->post('/tostatura', $base + ['gs_piano_id' => 'APERTO', 'lotto' => 'INVENTATO'])->assertSessionHasErrors('lotto');
+        $this->actingAs($op)->post('/tostatura', $base + ['gs_piano_id' => 'APERTO', 'lotto' => 'L2', 'prodotto' => 'scritto a mano'])->assertSessionHasNoErrors();
+        $t = Tostatura::firstOrFail();
+        $this->assertSame(['L2', 'Pistacchio California intero'], [$t->lotto, $t->prodotto]);
+        // Il lotto si cambia solo con un altro lotto del piano
+        $this->actingAs($op)->post("/tostatura/{$t->id}/dati", ['lotto' => 'X9', 'ricetta_id' => $ricetta->id, 'motivo' => 'm'])->assertSessionHasErrors('lotto');
+
+        // Piano senza carichi: lotto da scegliere prima della conferma (la prima scelta non chiede motivo)
+        $this->actingAs($op)->post('/tostatura', $base + ['gs_piano_id' => 'VUOTO', 'avvia' => 'riscaldamento_il'])->assertSessionHasNoErrors();
+        $v = Tostatura::latest('id')->firstOrFail();
+        $this->assertSame('', $v->lotto);
+        $this->travelTo($this->utc('2026-11-20 07:00:00'));
+        $this->actingAs($op)->post("/tostatura/{$v->id}/ora", ['campo' => 'ora_x']);
+        $this->travelTo($this->utc('2026-11-20 07:30:00'));
+        $this->actingAs($op)->post("/tostatura/{$v->id}/ora", ['campo' => 'ora_y']);
+        $this->actingAs($op)->post("/tostatura/{$v->id}/conferma")->assertSessionHasErrors('conferma');
+        DB::table('gs_movimenti')->insert(['id' => 'v1', 'id_piano' => 'VUOTO', 'macchinario' => 'FORNO GRANDE', 'operazione' => 'CARICO', 'lotto' => 'L9', 'kg' => 100,
+            'avvenuto_il' => '2026-11-20 07:01:00']);
+        $this->actingAs($op)->get("/tostatura/{$v->id}")->assertOk()->assertSee('Imposta lotto');
+        $this->actingAs($op)->post("/tostatura/{$v->id}/dati", ['lotto' => 'L9', 'ricetta_id' => $ricetta->id])->assertSessionHasNoErrors();
+        $this->actingAs($op)->post("/tostatura/{$v->id}/conferma")->assertSessionHasNoErrors();
+
+        // Abbinamento MES ↔ Google Sheet dalla Configurazione: cambia i piani proposti
+        $this->actingAs($op)->post('/admin/macchinari-google-sheet', ['macchina_mes' => 'FORNOKING500', 'gs_macchinario' => 'FORNO PICCOLO'])->assertForbidden();
+        $this->actingAs($admin)->get('/admin/configurazione')->assertOk()->assertSee('Macchinari MES e Google Sheet');
+        $this->actingAs($admin)->post('/admin/macchinari-google-sheet', ['macchina_mes' => 'FORNOKING500', 'gs_macchinario' => 'FORNO PICCOLO'])->assertSessionHasNoErrors();
+        $this->assertSame(1, DB::table('macchinari_google_sheet')->count());
+        $this->assertSame(1, DB::table('audit_modifiche')->where('tabella', 'macchinari_google_sheet')->count());
+        $this->actingAs($op)->get('/tostatura/nuova')->assertOk()->assertSee('Piano altro forno')->assertDontSee('APERTO');
+    }
+
     public function test_approvatore_diverso_dall_operatore_e_rilascio_non_conforme_motivato(): void
     {
         $qualita = User::factory()->create(['ruolo' => 'qualita']);
         $altra = User::factory()->create(['ruolo' => 'qualita']);
         $ricetta = RicettaTostatura::create(['codice' => '140x20', 'temperatura_c' => 140, 'permanenza_min' => 20, 'limite_critico_c' => 140]);
         $this->travelTo($this->utc('2026-11-20 07:00:00'));
-        $this->actingAs($qualita)->post('/tostatura', ['lotto' => 'L1', 'prodotto' => 'P', 'ricetta_id' => $ricetta->id, 'avvia' => 'riscaldamento_il']);
+        $this->piano('P1', ['L1']);
+        $this->actingAs($qualita)->post('/tostatura', ['gs_piano_id' => 'P1', 'lotto' => 'L1', 'ricetta_id' => $ricetta->id, 'avvia' => 'riscaldamento_il']);
         $t = Tostatura::firstOrFail();
         $this->actingAs($qualita)->post("/tostatura/{$t->id}/ora", ['campo' => 'ora_x'])->assertSessionHasNoErrors();
         $this->travelTo($this->utc('2026-11-20 07:10:00'));

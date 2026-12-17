@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\AbbinamentoMacchinario;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -85,8 +86,8 @@ class VerificaAbbinamentoForno extends Command
         }
         $this->table(['Forno nel Google Sheet', 'Movimenti', "Con {$codice} acceso (±20 min)",
             "Con {$codice} spento da 1 h prima a 1 h dopo", "Tempo {$codice} acceso con movimenti del forno (±90 min)"], $righe);
-        $this->line('Il forno corrispondente ha la terza colonna vicina a 0 % e l\'ultima alta. Impostare TOSTATURA_GS_MACCHINARIO nel .env (attuale: '
-            .config('tostatura.gs_macchinario_forno').').');
+        $this->line('Il forno corrispondente ha la terza colonna vicina a 0 % e l\'ultima alta. Impostare l\'abbinamento in Configurazione → Macchinari MES e Google Sheet (attuale: '
+            .AbbinamentoMacchinario::gsDi($codice).').');
 
         return self::SUCCESS;
     }

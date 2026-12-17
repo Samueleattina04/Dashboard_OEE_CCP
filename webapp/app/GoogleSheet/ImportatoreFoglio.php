@@ -2,6 +2,7 @@
 
 namespace App\GoogleSheet;
 
+use App\Models\AbbinamentoMacchinario;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,9 @@ class ImportatoreFoglio
     public function importa(bool $daCapo = false): array
     {
         $g = config('tostatura.google');
-        $forni = config('tostatura.gs_macchinari', []);
+        // Forni elencati in config più i macchinari abbinati al MES in Configurazione
+        $forni = array_values(array_unique(array_merge(config('tostatura.gs_macchinari', []),
+            AbbinamentoMacchinario::pluck('gs_macchinario')->all())));
 
         return [
             'piani' => $this->scheda($g['scheda_piani'], ['IDPianificazione', 'Macchinario'], 'gs_piani', $daCapo,

@@ -55,6 +55,8 @@ Route::middleware(['auth', 'ruolo:superadmin,admin'])->prefix('admin')->name('ad
     Route::post('/calendari/{calendario}/eccezioni', [$c, 'aggiungiEccezione'])->name('eccezione.aggiungi');
     Route::delete('/eccezioni/{eccezione}', [$c, 'eliminaEccezione'])->name('eccezione.elimina');
     Route::post('/importa-ora', [$c, 'importaOra'])->name('importa_ora');
+    Route::post('/macchinari-google-sheet', [$c, 'salvaAbbinamento'])->name('abbinamento.salva');
+    Route::delete('/macchinari-google-sheet/{abbinamento}', [$c, 'eliminaAbbinamento'])->name('abbinamento.elimina');
     Route::post('/ricalcola', [$c, 'ricalcola'])->name('ricalcola');
 });
 
