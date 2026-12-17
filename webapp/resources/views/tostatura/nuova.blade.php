@@ -28,8 +28,7 @@
         </label>
         <p class="piccolo muto">Gli orari si registrano con i pulsanti: l'ora è quella del server, non va scritta a mano.</p>
         <div class="riga-flex">
-            <button name="avvia" value="riscaldamento_il">Crea e segna inizio riscaldamento</button>
-            <button name="avvia" value="ora_x" class="secondario">Crea e segna ora X (primo prodotto entra)</button>
+            <button name="avvia" value="riscaldamento_il">Crea e registra Inizio Riscaldamento</button>
             <button class="secondario">Solo crea</button>
         </div>
     </form>

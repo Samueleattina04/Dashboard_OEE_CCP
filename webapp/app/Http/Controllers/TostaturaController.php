@@ -72,7 +72,7 @@ class TostaturaController extends Controller
             'lotto' => ['required', 'string', 'max:80'], 'prodotto' => ['required', 'string', 'max:200'],
             'ricetta_id' => ['required', 'integer', Rule::exists('ricette_tostatura', 'id')->where('attiva', true)],
             'gs_piano_id' => ['nullable', 'string', 'max:20'],
-            'avvia' => ['nullable', Rule::in(['riscaldamento_il', 'ora_x'])],
+            'avvia' => ['nullable', Rule::in(['riscaldamento_il'])],
         ]);
         $t = $this->registro->crea($dati, $request->user());
         if (! empty($dati['avvia'])) {
@@ -89,7 +89,7 @@ class TostaturaController extends Controller
         return view('tostatura.mostra', [
             't' => $tostatura, 'v' => $this->registro->valuta($tostatura), 'controllo' => $foglio->controlla($tostatura),
             'ricette' => RicettaTostatura::where('attiva', true)->orWhere('id', $tostatura->ricetta_id)->orderBy('codice')->get(),
-            'forno' => $this->statoForno(), 'campiOra' => RegistroTostature::CAMPI_ORA,
+            'forno' => $this->statoForno(), 'campiOra' => RegistroTostature::CAMPI_ORA, 'fasi' => RegistroTostature::FASI,
         ]);
     }
 
@@ -125,6 +125,14 @@ class TostaturaController extends Controller
         $this->registro->conferma($tostatura, $request->user());
 
         return back()->with('ok', 'Registrazione confermata: ora la Qualità può approvarla.');
+    }
+
+    public function annullaFase(Request $request, Tostatura $tostatura)
+    {
+        $this->richiedi($request->user()->puoRegistrareTostatura());
+        $this->registro->annullaUltimaFase($tostatura, $request->user(), $request->validate(['motivo' => ['required', 'string', 'max:500']])['motivo']);
+
+        return back()->with('ok', 'Ultima fase annullata: registrala di nuovo con il pulsante.');
     }
 
     public function riapri(Request $request, Tostatura $tostatura)

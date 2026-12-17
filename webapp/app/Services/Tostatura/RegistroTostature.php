@@ -26,6 +26,47 @@ class RegistroTostature
         'ora_y' => 'Ora Y – fine tostatura (uscita ultimo prodotto)',
     ];
 
+    /** Fasi in ordine obbligatorio: si registra solo la fase corrente, dopo l'ultima già registrata. */
+    public const FASI = [
+        'riscaldamento_il' => 'Inizio Riscaldamento',
+        'ora_x' => 'Ingresso Primo Prodotto',
+        'ora_y' => 'Uscita Ultimo Prodotto',
+        'conferma' => 'Conferma Operatore Tostatura',
+    ];
+
+    /**
+     * Fase da registrare adesso: quella che segue l'ultima fase già registrata (null se non c'è più nulla da fare).
+     * Le registrazioni nate prima della sequenza obbligatoria, con fasi saltate, proseguono dall'ultima registrata.
+     */
+    public static function faseCorrente(Tostatura $t): ?string
+    {
+        if ($t->stato !== 'aperta') {
+            return null;
+        }
+        $fasi = array_keys(self::FASI);
+        $ultima = -1;
+        foreach (array_keys(self::CAMPI_ORA) as $i => $campo) {
+            if ($t->getRawOriginal($campo)) {
+                $ultima = $i;
+            }
+        }
+
+        return $fasi[$ultima + 1];
+    }
+
+    /** Ultima fase oraria registrata (quella che si può annullare), null se nessuna. */
+    public static function ultimaFaseRegistrata(Tostatura $t): ?string
+    {
+        $ultima = null;
+        foreach (array_keys(self::CAMPI_ORA) as $campo) {
+            if ($t->getRawOriginal($campo)) {
+                $ultima = $campo;
+            }
+        }
+
+        return $ultima;
+    }
+
     public function crea(array $dati, User $utente): Tostatura
     {
         $ricetta = RicettaTostatura::where('attiva', true)->findOrFail($dati['ricetta_id']);
@@ -55,6 +96,16 @@ class RegistroTostature
             throw ValidationException::withMessages(['campo' => 'Orario non valido.']);
         }
         $precedente = $t->istante($campo);
+        $corrente = self::faseCorrente($t);
+        $ordine = array_keys(self::FASI);
+        if ($manuale === null && $precedente === null && $campo !== $corrente) {
+            // Pulsante premuto fuori sequenza
+            throw ValidationException::withMessages(['campo' => 'Fase non ancora disponibile: prima registra "'.self::FASI[$corrente].'".']);
+        }
+        if ($precedente === null && array_search($campo, $ordine, true) > array_search($corrente, $ordine, true)) {
+            // A mano si può correggere una fase già registrata o completarne una precedente, non anticipare le successive
+            throw ValidationException::withMessages(['campo' => 'Non si può inserire "'.self::FASI[$campo].'" prima di "'.self::FASI[$corrente].'".']);
+        }
         if (($manuale !== null || $precedente !== null) && blank($motivo)) {
             throw ValidationException::withMessages(['motivo' => 'Indica il motivo: l\'orario è inserito a mano o ne sostituisce uno già registrato.']);
         }
@@ -108,12 +159,30 @@ class RegistroTostature
     public function conferma(Tostatura $t, User $utente): void
     {
         $this->richiediAperta($t);
-        if (! $t->ora_x || ! $t->ora_y) {
-            throw ValidationException::withMessages(['conferma' => 'Per confermare servono l\'ora X e l\'ora Y.']);
+        if (! $t->ora_x || ! $t->ora_y || self::faseCorrente($t) !== 'conferma') {
+            throw ValidationException::withMessages(['conferma' => 'Per confermare servono prima Ingresso Primo Prodotto e Uscita Ultimo Prodotto.']);
         }
         DB::transaction(function () use ($t, $utente) {
             $t->forceFill(['stato' => 'confermata', 'operatore_id' => $utente->id, 'confermata_il' => now()->utc()])->save();
             $this->evento($t, $utente, 'confermata', ['esito' => $this->valuta($t)['riepilogo']['esito']]);
+        });
+    }
+
+    /** Annulla l'ultima fase registrata (orario tolto, valore precedente conservato nello storico). */
+    public function annullaUltimaFase(Tostatura $t, User $utente, ?string $motivo): void
+    {
+        $this->richiediAperta($t);
+        $campo = self::ultimaFaseRegistrata($t);
+        if ($campo === null) {
+            throw ValidationException::withMessages(['fase' => 'Non ci sono fasi da annullare.']);
+        }
+        if (blank($motivo)) {
+            throw ValidationException::withMessages(['motivo' => 'Indica il motivo dell\'annullamento.']);
+        }
+        DB::transaction(function () use ($t, $campo, $utente, $motivo) {
+            $precedente = $t->getRawOriginal($campo);
+            $t->forceFill([$campo => null])->save();
+            $this->evento($t, $utente, 'fase_annullata', ['campo' => $campo, 'precedente' => $precedente], $motivo);
         });
     }
 

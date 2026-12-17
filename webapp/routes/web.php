@@ -80,6 +80,7 @@ Route::middleware(['auth', 'ruolo'])->prefix('tostatura')->name('tostatura.')->g
     Route::get('/{tostatura}', [$c, 'mostra'])->whereNumber('tostatura')->name('mostra');
     Route::post('/{tostatura}/ora', [$c, 'ora'])->whereNumber('tostatura')->name('ora');
     Route::post('/{tostatura}/dati', [$c, 'dati'])->whereNumber('tostatura')->name('dati');
+    Route::post('/{tostatura}/annulla-fase', [$c, 'annullaFase'])->whereNumber('tostatura')->name('annulla_fase');
     Route::post('/{tostatura}/conferma', [$c, 'conferma'])->whereNumber('tostatura')->name('conferma');
     Route::post('/{tostatura}/riapri', [$c, 'riapri'])->whereNumber('tostatura')->name('riapri');
     Route::post('/{tostatura}/approva', [$c, 'approva'])->whereNumber('tostatura')->name('approva');

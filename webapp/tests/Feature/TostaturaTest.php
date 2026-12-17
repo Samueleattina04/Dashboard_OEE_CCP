@@ -9,6 +9,7 @@ use App\Mes\SorgenteNetProLive;
 use App\Models\RicettaTostatura;
 use App\Models\Tostatura;
 use App\Models\User;
+use App\Services\Tostatura\RegistroTostature;
 use Database\Seeders\MacchineSeeder;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -155,14 +156,63 @@ class TostaturaTest extends TestCase
         $this->assertSame(2, DB::table('log_export')->where('vista', 'report_tostatura')->count());
     }
 
+    public function test_fasi_in_sequenza_obbligatoria_e_annullamento(): void
+    {
+        $op = User::factory()->create(['ruolo' => 'operatore']);
+        $ricetta = RicettaTostatura::create(['codice' => '140x20', 'temperatura_c' => 140, 'permanenza_min' => 20, 'limite_critico_c' => 140]);
+        $this->travelTo($this->utc('2026-11-20 06:50:00'));
+        $this->actingAs($op)->post('/tostatura', ['lotto' => 'L1', 'prodotto' => 'P', 'ricetta_id' => $ricetta->id])->assertSessionHasNoErrors();
+        $t = Tostatura::firstOrFail();
+        $this->assertSame('riscaldamento_il', RegistroTostature::faseCorrente($t));
+
+        // Fuori sequenza: rifiutato dal server, anche a mano con motivo
+        $this->actingAs($op)->post("/tostatura/{$t->id}/ora", ['campo' => 'ora_x'])->assertSessionHasErrors('campo');
+        $this->actingAs($op)->post("/tostatura/{$t->id}/ora", ['campo' => 'ora_y', 'ora' => '2026-11-20T07:40', 'motivo' => 'm'])->assertSessionHasErrors('campo');
+        $this->actingAs($op)->post("/tostatura/{$t->id}/conferma")->assertSessionHasErrors('conferma');
+        $this->assertNull($t->fresh()->ora_x);
+
+        $this->actingAs($op)->post("/tostatura/{$t->id}/ora", ['campo' => 'riscaldamento_il'])->assertSessionHasNoErrors();
+        $this->travelTo($this->utc('2026-11-20 07:00:00'));
+        $this->actingAs($op)->post("/tostatura/{$t->id}/ora", ['campo' => 'ora_x'])->assertSessionHasNoErrors();
+        $this->travelTo($this->utc('2026-11-20 07:30:00'));
+        $this->actingAs($op)->post("/tostatura/{$t->id}/ora", ['campo' => 'ora_y'])->assertSessionHasNoErrors();
+        $this->assertSame('conferma', RegistroTostature::faseCorrente($t->fresh()));
+
+        // Pulsanti senza "Ora X/Y"; la scheda riepilogo mantiene le diciture
+        $html = $this->actingAs($op)->get("/tostatura/{$t->id}")->assertOk()->getContent();
+        foreach (['Inizio Riscaldamento', 'Ingresso Primo Prodotto', 'Uscita Ultimo Prodotto', 'Conferma Operatore Tostatura', 'Ora X – inizio tostatura'] as $testo) {
+            $this->assertStringContainsString($testo, $html);
+        }
+        $this->assertStringNotContainsString('X · Primo prodotto', $html);
+
+        // Annullamento dell'ultima fase: motivo obbligatorio, valore conservato nello storico
+        $this->actingAs($op)->post("/tostatura/{$t->id}/annulla-fase", [])->assertSessionHasErrors('motivo');
+        $this->actingAs($op)->post("/tostatura/{$t->id}/annulla-fase", ['motivo' => 'premuto per errore'])->assertSessionHasNoErrors();
+        $t->refresh();
+        $this->assertNull($t->ora_y);
+        $this->assertSame('ora_y', RegistroTostature::faseCorrente($t));
+        $ev = $t->eventi->last();
+        $this->assertSame(['fase_annullata', 'ora_y', '2026-11-20 07:30:00'], [$ev->azione, $ev->dettagli['campo'], $ev->dettagli['precedente']]);
+
+        // Registrazione nata prima della sequenza (ora X senza riscaldamento): prosegue senza bloccarsi
+        $vecchia = Tostatura::create(['macchina' => 'FORNOKING500', 'lotto' => 'L0', 'prodotto' => 'P', 'ricetta_id' => $ricetta->id, 'ricetta' => ['limite_critico_c' => 140]])->refresh();
+        $vecchia->forceFill(['ora_x' => '2026-11-20 06:00:00'])->save();
+        $this->assertSame('ora_y', RegistroTostature::faseCorrente($vecchia));
+        $this->actingAs($op)->post("/tostatura/{$vecchia->id}/ora", ['campo' => 'ora_y'])->assertSessionHasNoErrors();
+        $this->actingAs($op)->post("/tostatura/{$vecchia->id}/ora", ['campo' => 'riscaldamento_il', 'ora' => '2026-11-20T06:40', 'motivo' => 'non premuto'])
+            ->assertSessionHasNoErrors();   // completata a mano
+        $this->actingAs($op)->post("/tostatura/{$vecchia->id}/conferma")->assertSessionHasNoErrors();
+    }
+
     public function test_approvatore_diverso_dall_operatore_e_rilascio_non_conforme_motivato(): void
     {
         $qualita = User::factory()->create(['ruolo' => 'qualita']);
         $altra = User::factory()->create(['ruolo' => 'qualita']);
         $ricetta = RicettaTostatura::create(['codice' => '140x20', 'temperatura_c' => 140, 'permanenza_min' => 20, 'limite_critico_c' => 140]);
         $this->travelTo($this->utc('2026-11-20 07:00:00'));
-        $this->actingAs($qualita)->post('/tostatura', ['lotto' => 'L1', 'prodotto' => 'P', 'ricetta_id' => $ricetta->id, 'avvia' => 'ora_x']);
+        $this->actingAs($qualita)->post('/tostatura', ['lotto' => 'L1', 'prodotto' => 'P', 'ricetta_id' => $ricetta->id, 'avvia' => 'riscaldamento_il']);
         $t = Tostatura::firstOrFail();
+        $this->actingAs($qualita)->post("/tostatura/{$t->id}/ora", ['campo' => 'ora_x'])->assertSessionHasNoErrors();
         $this->travelTo($this->utc('2026-11-20 07:10:00'));
         $this->actingAs($qualita)->post("/tostatura/{$t->id}/ora", ['campo' => 'ora_y']);
         $this->actingAs($qualita)->post("/tostatura/{$t->id}/conferma")->assertSessionHasNoErrors();
