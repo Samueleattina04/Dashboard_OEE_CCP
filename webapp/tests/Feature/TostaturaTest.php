@@ -198,6 +198,13 @@ class TostaturaTest extends TestCase
         $this->assertSame('CARICO', $m->operazione);
         $this->assertSame('Usa intero x zaff 3', DB::table('gs_piani')->value('prodotto'));
         @unlink($file);
+
+        // Il link di scelta del piano si chiama "Utilizza"; il nome prodotto con "Usa" resta com'è
+        $this->travelTo($this->utc('2026-12-14 09:00:00'));
+        $html = $this->actingAs(User::factory()->create(['ruolo' => 'operatore']))->get('/tostatura/nuova')->assertOk()->getContent();
+        $this->assertStringContainsString('>Utilizza</a>', $html);
+        $this->assertStringNotContainsString('>Usa</a>', $html);
+        $this->assertStringContainsString('Usa intero x zaff 3', $html);
     }
 
     public function test_verifica_abbinamento_forno(): void

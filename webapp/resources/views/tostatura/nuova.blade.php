@@ -49,7 +49,7 @@
                 <td class="piccolo">{{ implode(', ', $p->lotti) }}</td>
                 <td>{{ $p->primo_carico ? $F::oraLocale($p->primo_carico, 'd/m H:i') : '—' }}</td>
                 <td class="num">{{ $p->kg_caricati ? number_format($p->kg_caricati, 0, ',', '.') : '' }}</td>
-                <td><a href="{{ route('tostatura.nuova', ['piano' => $p->id]) }}">Usa</a></td>
+                <td><a href="{{ route('tostatura.nuova', ['piano' => $p->id]) }}">Utilizza</a></td>
             </tr>
         @empty
             <tr><td colspan="6" class="muto">Nessun piano negli ultimi giorni (Google Sheet non ancora importato?).</td></tr>
