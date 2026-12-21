@@ -26,13 +26,14 @@
 
 <section class="pannello">
 <div class="scorri">
-<table>
-    <thead><tr><th>N.</th><th>Lotto</th><th>Prodotto</th><th>Ricetta</th><th>Ora X</th><th>Ora Y</th><th class="num">Durata</th><th class="num">T min</th><th>Esito CCP</th><th>Stato</th><th>Decisione</th><th></th></tr></thead>
+@php($puoEliminare = auth()->user()->puoEliminareTostatura())
+<table class="elenco-tostature">
+    <thead><tr><th class="num">N.</th><th>Lotto</th><th>Prodotto</th><th>Ricetta</th><th>Ora X</th><th>Ora Y</th><th class="num">Durata</th><th class="num">T min</th><th>Esito CCP</th><th>Stato</th><th>Decisione</th><th class="azione-col"></th>@if ($puoEliminare)<th class="azione-col"></th>@endif</tr></thead>
     <tbody>
     @forelse ($tostature as $t)
         @php($e = $esiti[$t->id])
         <tr>
-            <td>{{ $t->id }}</td>
+            <td class="num">{{ $t->id }}</td>
             <td>@if ($t->trashed())<strong>{{ $t->lotto ?: '—' }}</strong>@else<a href="{{ route('tostatura.mostra', $t) }}"><strong>{{ $t->lotto ?: 'da scegliere' }}</strong></a>@endif</td>
             <td>{{ $t->prodotto }}</td>
             <td>{{ $t->ricetta['codice'] ?? '' }}</td>
@@ -45,9 +46,10 @@
                     <div class="piccolo muto">{{ $F::oraLocale($t->getRawOriginal('deleted_at'), 'd/m/Y H:i') }} · {{ $t->eliminataDa?->name }}<br>{{ $t->eliminata_motivo }}</div>
                 @else{{ \App\Models\Tostatura::STATI[$t->stato] }}@endif</td>
             <td>{{ $t->decisione ? ($t->decisione === 'rilasciato' ? 'Rilasciato' : 'Bloccato') : '' }}</td>
-            <td class="azioni-riga">
-                @if ($t->ora_x && ! $t->trashed())<a href="{{ route('tostatura.pdf', $t) }}" target="_blank">PDF</a>@endif
-                @if (! $t->trashed() && $t->stato !== 'approvata' && auth()->user()->puoEliminareTostatura())
+            <td class="azione-col">@if ($t->ora_x && ! $t->trashed())<a href="{{ route('tostatura.pdf', $t) }}" target="_blank">PDF</a>@endif</td>
+            @if ($puoEliminare)
+            <td class="azione-col">
+                @if (! $t->trashed() && $t->stato !== 'approvata')
                     <form method="post" action="{{ route('tostatura.elimina', $t) }}" class="in-linea"
                           onsubmit="var m = prompt('Eliminare la registrazione n. {{ $t->id }} (lotto {{ $t->lotto }})?\nScrivi il motivo (obbligatorio):'); if (!m || !m.trim()) return false; this.motivo.value = m; return true;">
                         @csrf @method('DELETE')<input type="hidden" name="motivo">
@@ -55,9 +57,10 @@
                     </form>
                 @endif
             </td>
+            @endif
         </tr>
     @empty
-        <tr><td colspan="12" class="muto">Nessuna registrazione.</td></tr>
+        <tr><td colspan="{{ $puoEliminare ? 13 : 12 }}" class="muto">Nessuna registrazione.</td></tr>
     @endforelse
     </tbody>
 </table>
