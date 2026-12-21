@@ -240,6 +240,7 @@ tr.selezionata td { background: var(--avviso-sfondo); }
 .verifiche { margin: 0 0 .5rem; padding-left: 1.2rem; }
 .verifica-avviso { color: var(--avviso-bordo); font-weight: 600; }
 .verifica-ok { color: var(--ok); }
-.scelta-operatore { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .7rem; }
-.scelta-operatore button { width: 100%; min-height: 64px; font-size: 1.1rem; }
+.scelta-operatore { display: grid; gap: .8rem; }
+.scelta-operatore select { width: 100%; min-height: 52px; font-size: 1.1rem; }
+.scelta-operatore button { width: 100%; min-height: 56px; font-size: 1.15rem; text-align: center; justify-content: center; }
 .operatore-attuale { white-space: nowrap; }
