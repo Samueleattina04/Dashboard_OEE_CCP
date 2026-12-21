@@ -348,6 +348,12 @@ class TostaturaTest extends TestCase
         $this->assertStringNotContainsString('token_hash', (string) DB::table('audit_modifiche')->where('tabella', 'postazioni')->value('valore_nuovo'));
         Auth::logout();
 
+        // Il SuperAdmin collegato che apre il link resta SuperAdmin (niente sostituzione dell'accesso)
+        $this->actingAs($super)->get('/postazione/'.substr($link, strrpos($link, '/') + 1))->assertRedirect(route('tostatura.index'));
+        $this->assertTrue(Auth::user()->is($super));
+        $this->actingAs($super)->get('/tostatura')->assertOk()->assertSee('Filtra');
+        Auth::logout();
+
         // Link sbagliato: niente accesso
         $this->get('/postazione/'.str_repeat('x', 48))->assertForbidden();
         $this->get('/operatori')->assertForbidden();
@@ -378,6 +384,10 @@ class TostaturaTest extends TestCase
         $this->assertSame(['confermata', 'Mario Rossi'], [$t->stato, $t->operatore_nome]);
         $this->get('/operatori')->assertOk()->assertDontSee('L1');   // non è più in corso
         $this->get("/operatori/{$t->id}")->assertRedirect(route('operatori.index'));
+
+        // Esci dalla postazione: si torna al login e il cookie del tablet viene tolto
+        $this->post('/operatori/esci')->assertRedirect(route('login'))->assertCookieExpired(Postazione::COOKIE);
+        $this->assertGuest();
 
         // La Qualità vede il nome dichiarato e approva
         $this->actingAs($qualita)->get("/tostatura/{$t->id}")->assertOk()->assertSee('Mario Rossi')->assertSee('nome scelto dall\'elenco', false);

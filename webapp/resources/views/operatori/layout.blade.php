@@ -18,7 +18,11 @@
 <body class="postazione">
 <header class="testata">
     <a class="marchio" href="{{ route('operatori.index') }}">Tostatura CCP2</a>
-    <div class="utente"><span>{{ auth()->user()?->name }}</span></div>
+    <div class="utente"><span>{{ auth()->user()?->name }}</span>
+        <form method="post" action="{{ route('operatori.esci') }}" class="in-linea"
+              onsubmit="return confirm('Uscire dalla postazione su questo dispositivo? Per rientrare servirà di nuovo il link.')">
+            @csrf<button class="secondario piccolo-esci">Esci</button></form>
+    </div>
 </header>
 <main class="contenuto">
     @if (session('ok'))<div class="banda ok">{{ session('ok') }}</div>@endif

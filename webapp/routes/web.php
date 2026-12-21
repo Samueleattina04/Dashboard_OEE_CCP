@@ -83,6 +83,7 @@ Route::middleware(['auth', 'ruolo:superadmin'])->prefix('admin')->name('admin.')
 Route::middleware(['auth', 'ruolo'])->prefix('tostatura')->name('tostatura.')->group(function () {
     $c = TostaturaController::class;
     Route::get('/', [$c, 'index'])->name('index');
+    Route::post('/esci', [$c, 'esci'])->name('esci');
     Route::get('/nuova', [$c, 'nuova'])->name('nuova');
     Route::post('/', [$c, 'crea'])->name('crea');
     Route::get('/ricette', [$c, 'ricette'])->name('ricette');
@@ -102,6 +103,7 @@ Route::get('/postazione/{codice}', [OperatoriController::class, 'entra'])->middl
 Route::middleware('postazione')->prefix('operatori')->name('operatori.')->group(function () {
     $c = OperatoriController::class;
     Route::get('/', [$c, 'index'])->name('index');
+    Route::post('/esci', [$c, 'esci'])->name('esci');
     Route::get('/nuova', [$c, 'nuova'])->name('nuova');
     Route::post('/', [$c, 'crea'])->name('crea');
     Route::get('/{tostatura}', [$c, 'mostra'])->whereNumber('tostatura')->name('mostra');

@@ -14,6 +14,7 @@ use App\Support\LogAccessi;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -28,6 +29,11 @@ class OperatoriController extends Controller
     /** Apertura del link della postazione. */
     public function entra(Request $request, string $codice)
     {
+        // Chi è già collegato con il proprio account (es. Admin/SuperAdmin) resta com'è: il link è per il tablet
+        if ($request->user() && ! $request->user()->ePostazione()) {
+            return redirect()->route('tostatura.index')->with('ok', 'Sei collegato come '.$request->user()->name
+                .': il link della postazione va aperto sul tablet degli operatori (per provarlo qui usa una finestra in incognito).');
+        }
         $postazione = Postazione::daCodice($codice);
         if ($postazione === null) {
             LogAccessi::registra($request, 'postazione_negata', null, null);
@@ -38,6 +44,17 @@ class OperatoriController extends Controller
 
         return redirect()->route('operatori.index')
             ->withCookie(cookie(Postazione::COOKIE, $codice, 60 * 24 * 365, null, null, null, true, false, 'lax'));
+    }
+
+    /** Esce dalla postazione su questo dispositivo (per rientrare serve di nuovo il link). */
+    public function esci(Request $request)
+    {
+        LogAccessi::registra($request, 'logout', $request->user()?->id, $request->user()?->name);
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login')->withoutCookie(Postazione::COOKIE);
     }
 
     public function index()
