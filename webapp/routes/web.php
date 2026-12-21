@@ -15,9 +15,9 @@ use App\Http\Controllers\StoricoController;
 use App\Http\Controllers\TostaturaController;
 use Illuminate\Support\Facades\Route;
 
-// Accesso (pubblico)
+// Accesso (pubblico). La pagina di login è raggiungibile anche da un browser rimasto sulla postazione operatori.
+Route::get('/login', [AccessoController::class, 'mostraLogin'])->name('login');
 Route::middleware('guest')->group(function () {
-    Route::get('/login', [AccessoController::class, 'mostraLogin'])->name('login');
     Route::post('/login', [AccessoController::class, 'login'])->middleware('throttle:5,1');
     Route::get('/invito/{token}', [AccessoController::class, 'mostraInvito'])->name('invito.mostra');
     Route::post('/invito/{token}', [AccessoController::class, 'accettaInvito'])->middleware('throttle:10,1')->name('invito.accetta');

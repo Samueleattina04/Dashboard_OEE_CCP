@@ -385,6 +385,16 @@ class TostaturaTest extends TestCase
         $this->get('/operatori')->assertOk()->assertDontSee('L1');   // non è più in corso
         $this->get("/operatori/{$t->id}")->assertRedirect(route('operatori.index'));
 
+        // Dalla postazione la pagina di login è sempre raggiungibile: esce dalla postazione e mostra il login
+        $this->get('/login')->assertRedirect(route('login'))->assertCookieExpired(Postazione::COOKIE);
+        $this->assertGuest();
+        $this->get('/login')->assertOk()->assertSee('Accedi');
+        $this->post('/login', ['email' => $super->email, 'password' => 'password'])->assertRedirect(route('panoramica'));
+        $this->get('/tostatura')->assertOk()->assertSee('Filtra');
+        $this->get('/operatori')->assertRedirect(route('tostatura.index'));   // l'Admin non vede la schermata operatori
+        Auth::logout();
+        $this->withCookie(Postazione::COOKIE, $codice)->get('/operatori')->assertOk();   // il tablet rientra
+
         // Esci dalla postazione: si torna al login e il cookie del tablet viene tolto
         $this->post('/operatori/esci')->assertRedirect(route('login'))->assertCookieExpired(Postazione::COOKIE);
         $this->assertGuest();

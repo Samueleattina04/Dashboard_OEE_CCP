@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Mail\AvvisoRichiestaReset;
+use App\Models\Postazione;
 use App\Models\User;
 use App\Services\ReimpostazionePassword;
 use App\Support\LogAccessi;
@@ -16,8 +17,22 @@ use Throwable;
 
 class AccessoController extends Controller
 {
-    public function mostraLogin()
+    public function mostraLogin(Request $request)
     {
+        $utente = $request->user();
+        if ($utente && ! $utente->ePostazione()) {
+            return redirect($utente->vedeOee() ? route('panoramica') : route('tostatura.index'));
+        }
+        if ($utente) {
+            // Browser rimasto sulla postazione operatori: si esce dalla postazione per entrare con il proprio account
+            LogAccessi::registra($request, 'logout', $utente->id, $utente->name);
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login')->withoutCookie(Postazione::COOKIE);
+        }
+
         return view('accesso.login');
     }
 
