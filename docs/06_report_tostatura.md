@@ -74,7 +74,7 @@ un valore come 139,96 °C viene stampato con due decimali per non sembrare "140,
 - Aperto il link, la prima schermata è **Chi sei?**: l'operatore tocca il proprio nome dall'elenco *Operatori del forno*.
   Il nome resta sul dispositivo (in alto, con **Cambia**) e viene scritto in **ogni evento** registrato (creazione, fasi,
   lotto, annullamenti, conferma) come `operatore_dichiarato`; nello storico del dettaglio compare come "Chi".
-  Se la sessione scade, o il nome viene disattivato, si torna a *Chi sei?*. Ogni scelta è nel log accessi (`operatore_postazione`).
+  Se la pagina viene chiusa (scheda o browser), la sessione scade o il nome viene disattivato, si torna a *Chi sei?*. Ogni scelta è nel log accessi (`operatore_postazione`).
 - La postazione vede solo: le tostature **in corso** + *Nuova tostatura*. In *Nuova tostatura*: **Utilizza** sul piano,
   ricetta, un solo pulsante **Inizia** (crea la registrazione e registra Inizio Riscaldamento). Poi le fasi in ordine.
 - Alla **Conferma Operatore Tostatura** il nome è già proposto (quello scelto in *Chi sei?*, modificabile dall'elenco

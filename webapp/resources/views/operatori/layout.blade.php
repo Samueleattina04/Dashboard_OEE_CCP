@@ -12,6 +12,17 @@
     <script>
         (function () { try { var t = localStorage.getItem('tema'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {} })();
     </script>
+    @php($operatoreScelto = session(\App\Http\Middleware\RichiedePostazione::OPERATORE))
+    @if ($operatoreScelto && ! request()->routeIs('operatori.chi'))
+    <script>
+        // L'operatore vale solo finché la pagina resta aperta: chiusa la scheda (o il browser) si torna a "Chi sei?"
+        (function () {
+            var ok = true;
+            try { ok = sessionStorage.getItem('operatore_postazione') === @json($operatoreScelto); } catch (e) {}
+            if (!ok) location.replace(@json(route('operatori.chi', ['chiusa' => 1])));
+        })();
+    </script>
+    @endif
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
     @stack('testa')
 </head>

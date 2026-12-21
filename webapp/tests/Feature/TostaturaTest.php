@@ -379,6 +379,11 @@ class TostaturaTest extends TestCase
         $this->post('/operatori/chi', ['operatore_nome' => 'Ex Operatore'])->assertSessionHasErrors('operatore_nome');
         $this->post('/operatori/chi', ['operatore_nome' => 'Mario Rossi'])->assertRedirect(route('operatori.index'));
         $this->get('/operatori')->assertOk()->assertSee('Mario Rossi')->assertSee('Cambia operatore');
+        $this->get('/operatori')->assertSee("sessionStorage.getItem('operatore_postazione')", false);
+        // Pagina chiusa e riaperta: il browser non ricorda l'operatore, il server lo dimentica e chiede di nuovo
+        $this->get('/operatori/chi?chiusa=1')->assertOk()->assertSee('Chi sei?');
+        $this->get('/operatori')->assertRedirect(route('operatori.chi'));
+        $this->post('/operatori/chi', ['operatore_nome' => 'Mario Rossi'])->assertRedirect(route('operatori.index'));
 
         // Nuova tostatura: piano, ricetta, un solo pulsante "Inizia" che registra anche Inizio Riscaldamento
         $this->get('/operatori/nuova?piano=P1')->assertOk()->assertSee('Inizia')->assertDontSee('Solo crea');

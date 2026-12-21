@@ -9,7 +9,8 @@
     @else
         <p class="muto">Scegli il tuo nome: tutte le fasi che registri su questo dispositivo saranno a tuo nome, con data e ora.
             A fine turno usa <em>Cambia</em> in alto.</p>
-        <form method="post" action="{{ route('operatori.chi.salva') }}" class="modulo scelta-operatore">
+        <form method="post" action="{{ route('operatori.chi.salva') }}" class="modulo scelta-operatore"
+              onsubmit="try { sessionStorage.setItem('operatore_postazione', this.operatore_nome.value); } catch (e) {}">
             @csrf
             <label>Operatore
                 <select name="operatore_nome" required>

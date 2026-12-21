@@ -60,9 +60,14 @@ class OperatoriController extends Controller
     /** "Chi sei?": l'operatore sceglie il proprio nome dall'elenco; resta valido su questo dispositivo fino a "Cambia". */
     public function chi(Request $request)
     {
+        // Pagina riaperta dopo la chiusura (il browser non ricorda più l'operatore): si sceglie di nuovo
+        if ($request->boolean('chiusa')) {
+            $request->session()->forget(RichiedePostazione::OPERATORE);
+        }
+
         return view('operatori.chi', [
             'operatori' => OperatoreForno::where('attivo', true)->orderBy('nome')->pluck('nome')->all(),
-            'attuale' => $request->session()->get(RichiedePostazione::OPERATORE),
+            'attuale' => $request->boolean('chiusa') ? null : $request->session()->get(RichiedePostazione::OPERATORE),
         ]);
     }
 
