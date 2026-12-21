@@ -1,0 +1,128 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Middleware\RichiedePostazione;
+use App\Models\AbbinamentoMacchinario;
+use App\Models\OperatoreForno;
+use App\Models\Postazione;
+use App\Models\RicettaTostatura;
+use App\Models\Tostatura;
+use App\Services\Tostatura\ControlloFoglio;
+use App\Services\Tostatura\RegistroTostature;
+use App\Support\LogAccessi;
+use DateTimeImmutable;
+use DateTimeZone;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+/**
+ * Postazione operatori (link senza username e password): solo tostature in corso, nuova tostatura e fasi.
+ * Le regole sono quelle di RegistroTostature, identiche alla sezione Tostatura CCP2.
+ */
+class OperatoriController extends Controller
+{
+    public function __construct(private readonly RegistroTostature $registro) {}
+
+    /** Apertura del link della postazione. */
+    public function entra(Request $request, string $codice)
+    {
+        $postazione = Postazione::daCodice($codice);
+        if ($postazione === null) {
+            LogAccessi::registra($request, 'postazione_negata', null, null);
+
+            return response()->view('operatori.non_valido', [], 403);
+        }
+        RichiedePostazione::accedi($request, $postazione);
+
+        return redirect()->route('operatori.index')
+            ->withCookie(cookie(Postazione::COOKIE, $codice, 60 * 24 * 365, null, null, null, true, false, 'lax'));
+    }
+
+    public function index()
+    {
+        $tostature = Tostatura::where('macchina', config('tostatura.macchina'))->where('stato', 'aperta')->orderByDesc('id')->get();
+
+        return view('operatori.index', ['tostature' => $tostature]);
+    }
+
+    public function nuova(Request $request, ControlloFoglio $foglio)
+    {
+        $piani = $foglio->pianiRecenti();
+
+        return view('operatori.nuova', [
+            'piani' => $piani,
+            'scelto' => $request->filled('piano') ? $piani->firstWhere('id', $request->query('piano')) : null,
+            'ricette' => RicettaTostatura::where('attiva', true)->orderBy('codice')->get(),
+            'macchinario' => AbbinamentoMacchinario::gsDi(),
+        ]);
+    }
+
+    /** Un solo pulsante: crea la registrazione e registra subito Inizio Riscaldamento. */
+    public function crea(Request $request)
+    {
+        $dati = $request->validate([
+            'gs_piano_id' => ['required', 'string', 'max:20'], 'lotto' => ['nullable', 'string', 'max:80'],
+            'ricetta_id' => ['required', 'integer', Rule::exists('ricette_tostatura', 'id')->where('attiva', true)],
+        ]);
+        $t = DB::transaction(function () use ($dati, $request) {
+            $t = $this->registro->crea($dati, $request->user());
+            $this->registro->registraOra($t, 'riscaldamento_il', $request->user());
+
+            return $t;
+        });
+
+        return redirect()->route('operatori.mostra', $t)->with('ok', 'Tostatura iniziata: Inizio Riscaldamento registrato.');
+    }
+
+    public function mostra(Tostatura $tostatura, ControlloFoglio $foglio)
+    {
+        if (! $tostatura->modificabile()) {
+            return redirect()->route('operatori.index')->with('ok', "La tostatura n. {$tostatura->id} non è più in corso.");
+        }
+
+        return view('operatori.mostra', [
+            't' => $tostatura, 'fasi' => RegistroTostature::FASI, 'campiOra' => RegistroTostature::CAMPI_ORA,
+            'operatori' => OperatoreForno::where('attivo', true)->orderBy('nome')->pluck('nome')->all(),
+            'lottiPiano' => $tostatura->gs_piano_id ? $foglio->lottiDelPiano($tostatura->gs_piano_id) : [],
+        ]);
+    }
+
+    public function ora(Request $request, Tostatura $tostatura)
+    {
+        $dati = $request->validate([
+            'campo' => ['required', Rule::in(array_keys(RegistroTostature::CAMPI_ORA))],
+            'ora' => ['nullable', 'date'], 'motivo' => ['nullable', 'string', 'max:500'],
+        ]);
+        $manuale = ! empty($dati['ora'])
+            ? new DateTimeImmutable($dati['ora'], new DateTimeZone(config('dashboard.timezone_locale', 'Europe/Rome'))) : null;
+        $this->registro->registraOra($tostatura, $dati['campo'], $request->user(), $manuale, $dati['motivo'] ?? null);
+
+        return back()->with('ok', RegistroTostature::FASI[$dati['campo']].': registrato.');
+    }
+
+    public function annullaFase(Request $request, Tostatura $tostatura)
+    {
+        $this->registro->annullaUltimaFase($tostatura, $request->user(), $request->validate(['motivo' => ['required', 'string', 'max:500']])['motivo']);
+
+        return back()->with('ok', 'Ultima fase annullata: registrala di nuovo con il pulsante.');
+    }
+
+    /** Scelta del lotto tra quelli caricati nel piano (quando alla creazione non c'erano ancora carichi). */
+    public function lotto(Request $request, Tostatura $tostatura)
+    {
+        $dati = $request->validate(['lotto' => ['required', 'string', 'max:80'], 'motivo' => ['nullable', 'string', 'max:500']]);
+        $this->registro->modificaDati($tostatura, ['lotto' => $dati['lotto'], 'ricetta_id' => $tostatura->ricetta_id], $request->user(), $dati['motivo'] ?? null);
+
+        return back()->with('ok', 'Lotto impostato.');
+    }
+
+    public function conferma(Request $request, Tostatura $tostatura)
+    {
+        $nome = $request->validate(['operatore_nome' => ['required', 'string', 'max:120']])['operatore_nome'];
+        $this->registro->conferma($tostatura, $request->user(), $nome);
+
+        return redirect()->route('operatori.index')->with('ok', "Tostatura n. {$tostatura->id} confermata da {$nome}: passa alla Qualità.");
+    }
+}

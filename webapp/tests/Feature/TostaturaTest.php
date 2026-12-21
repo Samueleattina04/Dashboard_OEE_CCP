@@ -6,6 +6,8 @@ use App\Domain\ValutazioneTostatura;
 use App\GoogleSheet\FileXlsx;
 use App\GoogleSheet\ImportatoreFoglio;
 use App\Mes\SorgenteNetProLive;
+use App\Models\OperatoreForno;
+use App\Models\Postazione;
 use App\Models\RicettaTostatura;
 use App\Models\Tostatura;
 use App\Models\User;
@@ -14,6 +16,7 @@ use Database\Seeders\MacchineSeeder;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -323,6 +326,74 @@ class TostaturaTest extends TestCase
         $this->assertSame(1, DB::table('macchinari_google_sheet')->count());
         $this->assertSame(1, DB::table('audit_modifiche')->where('tabella', 'macchinari_google_sheet')->count());
         $this->actingAs($op)->get('/tostatura/nuova')->assertOk()->assertSee('Piano altro forno')->assertDontSee('APERTO');
+    }
+
+    public function test_postazione_operatori_con_link_senza_credenziali(): void
+    {
+        Storage::fake('local');
+        $super = User::factory()->create(['ruolo' => 'superadmin']);
+        $qualita = User::factory()->create(['ruolo' => 'qualita']);
+        $ricetta = RicettaTostatura::create(['codice' => '140x20', 'temperatura_c' => 140, 'permanenza_min' => 20, 'limite_critico_c' => 140]);
+        $this->travelTo($this->utc('2026-11-20 06:50:00'));
+        $this->piano('P1', ['L1']);
+
+        // Il SuperAdmin crea la postazione (link mostrato una volta) e l'elenco dei nomi
+        $link = $this->actingAs($super)->post('/admin/postazioni', ['nome' => 'Tablet forno'])->assertSessionHasNoErrors()->getSession()->get('link_postazione');
+        $this->assertStringContainsString('/postazione/', $link);
+        $this->actingAs($super)->post('/admin/operatori-forno', ['nome' => 'Mario Rossi'])->assertSessionHasNoErrors();
+        $this->actingAs($super)->post('/admin/operatori-forno', ['nome' => 'Ex Operatore']);
+        $ex = OperatoreForno::where('nome', 'Ex Operatore')->firstOrFail();
+        $this->actingAs($super)->post("/admin/operatori-forno/{$ex->id}/attivo", ['attivo' => 0]);
+        $this->actingAs($super)->get('/admin/utenti')->assertOk()->assertDontSee('Postazione Tablet forno');
+        $this->assertStringNotContainsString('token_hash', (string) DB::table('audit_modifiche')->where('tabella', 'postazioni')->value('valore_nuovo'));
+        Auth::logout();
+
+        // Link sbagliato: niente accesso
+        $this->get('/postazione/'.str_repeat('x', 48))->assertForbidden();
+        $this->get('/operatori')->assertForbidden();
+
+        // Apertura del link: solo la sezione operatori
+        $codice = substr($link, strrpos($link, '/') + 1);
+        $this->get("/postazione/{$codice}")->assertRedirect(route('operatori.index'))->assertCookie(Postazione::COOKIE);
+        $this->get('/')->assertRedirect(route('operatori.index'));
+        $this->get('/tostatura')->assertRedirect(route('operatori.index'));
+        $this->get('/admin/configurazione')->assertRedirect(route('operatori.index'));
+
+        // Nuova tostatura: piano, ricetta, un solo pulsante "Inizia" che registra anche Inizio Riscaldamento
+        $this->get('/operatori/nuova?piano=P1')->assertOk()->assertSee('Inizia')->assertDontSee('Solo crea');
+        $this->post('/operatori', ['gs_piano_id' => 'P1', 'lotto' => 'L1', 'ricetta_id' => $ricetta->id])->assertSessionHasNoErrors();
+        $t = Tostatura::firstOrFail();
+        $this->assertSame('2026-11-20 06:50:00', $t->getRawOriginal('riscaldamento_il'));
+        $this->get('/operatori')->assertOk()->assertSee('L1')->assertSee('Ingresso Primo Prodotto')->assertDontSee('Ricette e limiti');
+
+        $this->travelTo($this->utc('2026-11-20 07:00:00'));
+        $this->post("/operatori/{$t->id}/ora", ['campo' => 'ora_x'])->assertSessionHasNoErrors();
+        $this->travelTo($this->utc('2026-11-20 07:30:00'));
+        $this->post("/operatori/{$t->id}/ora", ['campo' => 'ora_y'])->assertSessionHasNoErrors();
+        $this->get("/operatori/{$t->id}")->assertOk()->assertSee('Chi conferma?')->assertSee('Mario Rossi')->assertDontSee('Ex Operatore');
+        $this->post("/operatori/{$t->id}/conferma", [])->assertSessionHasErrors('operatore_nome');
+        $this->post("/operatori/{$t->id}/conferma", ['operatore_nome' => 'Ex Operatore'])->assertSessionHasErrors('operatore_nome');
+        $this->post("/operatori/{$t->id}/conferma", ['operatore_nome' => 'Mario Rossi'])->assertSessionHasNoErrors()->assertRedirect(route('operatori.index'));
+        $t->refresh();
+        $this->assertSame(['confermata', 'Mario Rossi'], [$t->stato, $t->operatore_nome]);
+        $this->get('/operatori')->assertOk()->assertDontSee('L1');   // non è più in corso
+        $this->get("/operatori/{$t->id}")->assertRedirect(route('operatori.index'));
+
+        // La Qualità vede il nome dichiarato e approva
+        $this->actingAs($qualita)->get("/tostatura/{$t->id}")->assertOk()->assertSee('Mario Rossi')->assertSee('nome scelto dall\'elenco', false);
+        $this->actingAs($qualita)->post("/tostatura/{$t->id}/approva", ['decisione' => 'bloccato', 'nc_numero' => 'NC-1'])->assertSessionHasNoErrors();
+        Auth::logout();
+
+        // Sessione scaduta: il cookie della postazione la riapre; nuovo link: il vecchio smette di funzionare
+        $this->flushSession();
+        $this->withCookie(Postazione::COOKIE, $codice)->get('/operatori')->assertOk();
+        $p = Postazione::firstOrFail();
+        $this->actingAs($super)->post("/admin/postazioni/{$p->id}/rigenera")->assertSessionHas('link_postazione');
+        Auth::logout();
+        $this->flushSession();
+        $this->get("/postazione/{$codice}")->assertForbidden();
+        $this->withCookie(Postazione::COOKIE, $codice)->get('/operatori')->assertForbidden();
+        $this->assertGreaterThan(0, DB::table('log_accessi')->where('evento', 'login_postazione')->count());
     }
 
     public function test_approvatore_diverso_dall_operatore_e_rilascio_non_conforme_motivato(): void

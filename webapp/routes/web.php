@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\AccessoController;
 use App\Http\Controllers\Admin\ConfigurazioneController;
+use App\Http\Controllers\Admin\PostazioniController;
 use App\Http\Controllers\Admin\UtentiController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\MacchinaController;
 use App\Http\Controllers\NetProLiveController;
+use App\Http\Controllers\OperatoriController;
 use App\Http\Controllers\PanoramicaController;
 use App\Http\Controllers\QualitaDatoController;
 use App\Http\Controllers\StatoMacchineController;
@@ -68,6 +70,12 @@ Route::middleware(['auth', 'ruolo:superadmin'])->prefix('admin')->name('admin.')
     Route::delete('/inviti/{id}', [UtentiController::class, 'revocaInvito'])->name('inviti.revoca');
     Route::post('/utenti/{utente}/reimposta-password', [UtentiController::class, 'reimpostaPassword'])->name('utenti.reset');
     Route::post('/richieste-reset/{id}/archivia', [UtentiController::class, 'ignoraRichiesta'])->name('richieste.archivia');
+    Route::get('/postazioni', [PostazioniController::class, 'index'])->name('postazioni');
+    Route::post('/postazioni', [PostazioniController::class, 'crea'])->name('postazioni.crea');
+    Route::post('/postazioni/{postazione}/rigenera', [PostazioniController::class, 'rigenera'])->name('postazioni.rigenera');
+    Route::post('/postazioni/{postazione}/attiva', [PostazioniController::class, 'attiva'])->name('postazioni.attiva');
+    Route::post('/operatori-forno', [PostazioniController::class, 'aggiungiOperatore'])->name('operatori_forno.aggiungi');
+    Route::post('/operatori-forno/{operatore}/attivo', [PostazioniController::class, 'attivoOperatore'])->name('operatori_forno.attivo');
 });
 
 // Report di tostatura per lotto (CCP2): consultazione per tutti i ruoli; registrazione per operatori e Qualità;
@@ -87,4 +95,18 @@ Route::middleware(['auth', 'ruolo'])->prefix('tostatura')->name('tostatura.')->g
     Route::post('/{tostatura}/riapri', [$c, 'riapri'])->whereNumber('tostatura')->name('riapri');
     Route::post('/{tostatura}/approva', [$c, 'approva'])->whereNumber('tostatura')->name('approva');
     Route::get('/{tostatura}/pdf', [$c, 'pdf'])->whereNumber('tostatura')->name('pdf');
+});
+
+// Postazione operatori: link senza username e password (generato dal SuperAdmin), solo registrazione delle tostature
+Route::get('/postazione/{codice}', [OperatoriController::class, 'entra'])->middleware('throttle:20,1')->name('postazione.entra');
+Route::middleware('postazione')->prefix('operatori')->name('operatori.')->group(function () {
+    $c = OperatoriController::class;
+    Route::get('/', [$c, 'index'])->name('index');
+    Route::get('/nuova', [$c, 'nuova'])->name('nuova');
+    Route::post('/', [$c, 'crea'])->name('crea');
+    Route::get('/{tostatura}', [$c, 'mostra'])->whereNumber('tostatura')->name('mostra');
+    Route::post('/{tostatura}/ora', [$c, 'ora'])->whereNumber('tostatura')->name('ora');
+    Route::post('/{tostatura}/annulla-fase', [$c, 'annullaFase'])->whereNumber('tostatura')->name('annulla_fase');
+    Route::post('/{tostatura}/lotto', [$c, 'lotto'])->whereNumber('tostatura')->name('lotto');
+    Route::post('/{tostatura}/conferma', [$c, 'conferma'])->whereNumber('tostatura')->name('conferma');
 });

@@ -46,6 +46,12 @@ class Tostatura extends Model
         return $v ? new DateTimeImmutable($v, new DateTimeZone('UTC')) : null;
     }
 
+    /** Chi ha confermato: il nome scelto dall'elenco (postazione) oppure l'utente con accesso personale. */
+    public function nomeOperatore(): ?string
+    {
+        return $this->operatore_nome ?: $this->operatore?->name;
+    }
+
     public function limite(): float
     {
         return (float) ($this->ricetta['limite_critico_c'] ?? 0);

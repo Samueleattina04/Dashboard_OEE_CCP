@@ -19,6 +19,9 @@
     }
     $firma = fn ($utente, $quando) => $utente ? [$utente->name, 'elettronica (accesso personale)', $F::oraLocale($quando, 'd/m/Y H:i')] : ['', '', ''];
     [$opNome, $opFirma, $opData] = $firma($t->stato !== 'aperta' ? $t->operatore : null, $t->getRawOriginal('confermata_il'));
+    if ($t->stato !== 'aperta' && $t->operatore_nome) {
+        [$opNome, $opFirma] = [$t->operatore_nome, 'nome scelto dall\'elenco su postazione operatori'];
+    }
     [$apNome, $apFirma, $apData] = $firma($t->stato === 'approvata' ? $t->approvatore : null, $t->getRawOriginal('approvata_il'));
 @endphp
 <!doctype html>

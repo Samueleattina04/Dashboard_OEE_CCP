@@ -54,7 +54,13 @@ class User extends Authenticatable
     /** Viste OEE (panoramica, stato, storico, export): tutti tranne gli operatori di reparto. */
     public function vedeOee(): bool
     {
-        return ! $this->haRuolo('operatore');
+        return ! $this->haRuolo('operatore', 'postazione');
+    }
+
+    /** Utente tecnico di una postazione operatori (accesso con link): vede solo la sezione operatori. */
+    public function ePostazione(): bool
+    {
+        return $this->haRuolo('postazione');
     }
 
     /** Registrazioni di tostatura: creare, segnare gli orari, confermare come operatore. */
@@ -71,6 +77,6 @@ class User extends Authenticatable
 
     public function etichettaRuolo(): string
     {
-        return self::RUOLI[$this->ruolo] ?? $this->ruolo;
+        return self::RUOLI[$this->ruolo] ?? ($this->ruolo === 'postazione' ? 'Postazione operatori' : $this->ruolo);
     }
 }

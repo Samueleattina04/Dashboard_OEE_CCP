@@ -4,6 +4,7 @@ namespace App\Services\Tostatura;
 
 use App\Domain\ValutazioneTostatura;
 use App\Models\AbbinamentoMacchinario;
+use App\Models\OperatoreForno;
 use App\Models\RicettaTostatura;
 use App\Models\Tostatura;
 use App\Models\User;
@@ -183,9 +184,20 @@ class RegistroTostature
         });
     }
 
-    /** Conferma dell'operatore di tostatura (firma elettronica con il proprio accesso). */
-    public function conferma(Tostatura $t, User $utente): void
+    /**
+     * Conferma dell'operatore di tostatura: con accesso personale vale l'utente; da una postazione (link senza
+     * credenziali) l'operatore sceglie il suo nome dall'elenco, che viene registrato come dichiarato.
+     */
+    public function conferma(Tostatura $t, User $utente, ?string $nomeOperatore = null): void
     {
+        if ($utente->ePostazione()) {
+            $nomeOperatore = trim((string) $nomeOperatore);
+            if ($nomeOperatore === '' || ! OperatoreForno::where('attivo', true)->where('nome', $nomeOperatore)->exists()) {
+                throw ValidationException::withMessages(['operatore_nome' => 'Scegli il tuo nome dall\'elenco degli operatori.']);
+            }
+        } else {
+            $nomeOperatore = null;
+        }
         $this->richiediAperta($t);
         if (! $t->ora_x || ! $t->ora_y || self::faseCorrente($t) !== 'conferma') {
             throw ValidationException::withMessages(['conferma' => 'Per confermare servono prima Ingresso Primo Prodotto e Uscita Ultimo Prodotto.']);
@@ -193,9 +205,9 @@ class RegistroTostature
         if (blank($t->lotto)) {
             throw ValidationException::withMessages(['conferma' => 'Scegli prima il lotto (tra quelli caricati nel piano).']);
         }
-        DB::transaction(function () use ($t, $utente) {
-            $t->forceFill(['stato' => 'confermata', 'operatore_id' => $utente->id, 'confermata_il' => now()->utc()])->save();
-            $this->evento($t, $utente, 'confermata', ['esito' => $this->valuta($t)['riepilogo']['esito']]);
+        DB::transaction(function () use ($t, $utente, $nomeOperatore) {
+            $t->forceFill(['stato' => 'confermata', 'operatore_id' => $utente->id, 'operatore_nome' => $nomeOperatore, 'confermata_il' => now()->utc()])->save();
+            $this->evento($t, $utente, 'confermata', array_filter(['esito' => $this->valuta($t)['riepilogo']['esito'], 'operatore_dichiarato' => $nomeOperatore]));
         });
     }
 
@@ -237,7 +249,7 @@ class RegistroTostature
             throw ValidationException::withMessages(['motivo' => 'Indica il motivo della riapertura.']);
         }
         DB::transaction(function () use ($t, $utente, $motivo) {
-            $t->forceFill(['stato' => 'aperta', 'operatore_id' => null, 'confermata_il' => null])->save();
+            $t->forceFill(['stato' => 'aperta', 'operatore_id' => null, 'operatore_nome' => null, 'confermata_il' => null])->save();
             $this->evento($t, $utente, 'riaperta', null, $motivo);
         });
     }

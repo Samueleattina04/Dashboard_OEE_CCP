@@ -69,59 +69,7 @@
 
 <section class="pannello">
     @if ($t->modificabile() && $u->puoRegistrareTostatura())
-        <h2>Fasi della tostatura</h2>
-        @php
-            $corrente = \App\Services\Tostatura\RegistroTostature::faseCorrente($t);
-            $ultimaFase = \App\Services\Tostatura\RegistroTostature::ultimaFaseRegistrata($t);
-            $posCorrente = array_search($corrente, array_keys($fasi), true);
-        @endphp
-        <ol class="fasi">
-            @foreach ($fasi as $fase => $etichetta)
-                @php
-                    $n = $loop->index;
-                    $fatta = $fase !== 'conferma' && (bool) $t->getRawOriginal($fase);
-                    $adesso = $fase === $corrente;
-                    $conferma = $fase === 'conferma';
-                @endphp
-                <li><form method="post" action="{{ $conferma ? route('tostatura.conferma', $t) : route('tostatura.ora', $t) }}"
-                      @if ($conferma) onsubmit="return confirm('Confermi la registrazione come operatore di tostatura? Dopo non potrai più modificarla.')" @endif>
-                    @csrf
-                    @unless ($conferma)<input type="hidden" name="campo" value="{{ $fase }}">@endunless
-                    <button type="submit" @class(['grande', 'fase', 'fase-'.($n + 1), 'fatta' => $fatta, 'adesso' => $adesso, 'futura' => ! $fatta && ! $adesso]) @disabled(! $adesso)>
-                        <strong>{{ $n + 1 }}. {{ $etichetta }}</strong>
-                        <span>
-                            @if ($fatta) ✓ registrato {{ $ora($fase) }}
-                            @elseif ($adesso) premi adesso
-                            @elseif ($n < $posCorrente) non registrato (si può inserire a mano qui sotto)
-                            @else dopo la fase {{ $n }}
-                            @endif
-                        </span>
-                    </button>
-                </form></li>
-            @endforeach
-        </ol>
-        <p class="piccolo muto">Le fasi si registrano in ordine. La conferma vale come firma dell'operatore (accesso personale, data e ora registrate).</p>
-        @if ($ultimaFase)
-            <details>
-                <summary>Annulla l'ultima fase registrata ({{ $fasi[$ultimaFase] }})</summary>
-                <form method="post" action="{{ route('tostatura.annulla_fase', $t) }}" class="modulo"
-                      onsubmit="return confirm('Annullare la fase {{ $fasi[$ultimaFase] }}? L\'orario resterà nello storico.')">
-                    @csrf
-                    <label>Motivo (obbligatorio)<input name="motivo" required maxlength="500" placeholder="es. pulsante premuto per errore"></label>
-                    <button class="pericolo">Annulla {{ $fasi[$ultimaFase] }}</button>
-                </form>
-            </details>
-        @endif
-        <details>
-            <summary>Correggi o inserisci un orario a mano</summary>
-            <form method="post" action="{{ route('tostatura.ora', $t) }}" class="modulo">
-                @csrf
-                <label>Orario<select name="campo">@foreach ($campiOra as $c => $e)<option value="{{ $c }}">{{ $e }}</option>@endforeach</select></label>
-                <label>Data e ora<input type="datetime-local" name="ora" required></label>
-                <label>Motivo (obbligatorio)<input name="motivo" required maxlength="500" placeholder="es. pulsante non premuto, ora letta dal quadro del forno"></label>
-                <button class="secondario">Registra</button>
-            </form>
-        </details>
+        @include('tostatura._fasi', ['rotte' => 'tostatura', 'operatori' => null])
         <details>
             <summary>Modifica lotto, prodotto o ricetta</summary>
             <form method="post" action="{{ route('tostatura.dati', $t) }}" class="modulo">
@@ -142,7 +90,7 @@
         </details>
     @elseif ($t->stato === 'confermata')
         <h2>Approvazione Responsabile (CQ-FG)</h2>
-        <p class="piccolo">Confermata da <strong>{{ $t->operatore?->name }}</strong> il {{ $F::oraLocale($t->getRawOriginal('confermata_il'), 'd/m/Y H:i') }}.</p>
+        <p class="piccolo">Confermata da <strong>{{ $t->nomeOperatore() }}</strong>@if ($t->operatore_nome) (nome scelto dall'elenco su {{ $t->operatore?->name }})@endif il {{ $F::oraLocale($t->getRawOriginal('confermata_il'), 'd/m/Y H:i') }}.</p>
         @if ($u->puoApprovareTostatura())
             <form method="post" action="{{ route('tostatura.approva', $t) }}" class="modulo"
                   onsubmit="return confirm('Confermi la decisione? Il report verrà archiviato in PDF e non sarà più modificabile.')">
@@ -168,7 +116,7 @@
         @endif
     @elseif ($t->stato === 'approvata')
         <h2>Firme</h2>
-        <p>Operatore tostatura: <strong>{{ $t->operatore?->name }}</strong>, {{ $F::oraLocale($t->getRawOriginal('confermata_il'), 'd/m/Y H:i') }}</p>
+        <p>Operatore tostatura: <strong>{{ $t->nomeOperatore() }}</strong>, {{ $F::oraLocale($t->getRawOriginal('confermata_il'), 'd/m/Y H:i') }}</p>
         <p>Approvazione Responsabile (CQ-FG): <strong>{{ $t->approvatore?->name }}</strong>, {{ $F::oraLocale($t->getRawOriginal('approvata_il'), 'd/m/Y H:i') }}</p>
         <p class="piccolo muto">Report approvato: registrazione e PDF non sono più modificabili.</p>
     @endif

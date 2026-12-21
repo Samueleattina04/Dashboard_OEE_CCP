@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@yield('titolo', 'Tostatura') — Postazione operatori</title>
+    <script>
+        (function () { try { var t = localStorage.getItem('tema'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {} })();
+    </script>
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    @stack('testa')
+</head>
+<body class="postazione">
+<header class="testata">
+    <a class="marchio" href="{{ route('operatori.index') }}">Tostatura CCP2</a>
+    <div class="utente"><span>{{ auth()->user()?->name }}</span></div>
+</header>
+<main class="contenuto">
+    @if (session('ok'))<div class="banda ok">{{ session('ok') }}</div>@endif
+    @if ($errors->any())
+        <div class="banda errore"><ul class="errori" style="margin:0;padding-left:1.2rem">@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
+    @endif
+    @yield('contenuto')
+</main>
+</body>
+</html>

@@ -23,7 +23,7 @@ class UtentiController extends Controller
     public function index()
     {
         return view('admin.utenti', [
-            'utenti' => User::orderBy('name')->get(),
+            'utenti' => User::where('ruolo', '!=', 'postazione')->orderBy('name')->get(),   // le postazioni hanno la loro pagina
             'inviti' => DB::table('inviti')->whereNull('usato_il')->where('scade_il', '>', now())->orderByDesc('created_at')->get(),
             'richieste' => DB::table('richieste_reset_password')->whereNull('gestita_il')->orderByDesc('created_at')->get(),
         ]);
@@ -68,6 +68,7 @@ class UtentiController extends Controller
 
     public function aggiorna(Request $request, User $utente)
     {
+        abort_if($utente->ePostazione(), 404);
         $dati = $request->validate([
             'ruolo' => ['required', Rule::in(array_keys(User::RUOLI))],
             'attivo' => ['required', 'boolean'],
@@ -85,6 +86,7 @@ class UtentiController extends Controller
     /** Crea un link di reimpostazione (24 h, monouso), lo invia all'utente e lo mostra al SuperAdmin. */
     public function reimpostaPassword(Request $request, User $utente, ReimpostazionePassword $servizio)
     {
+        abort_if($utente->ePostazione(), 404);
         $esito = $servizio->creaLink($utente);
         LogAccessi::registra($request, 'reset_creato', Auth::id(), $utente->email);
 

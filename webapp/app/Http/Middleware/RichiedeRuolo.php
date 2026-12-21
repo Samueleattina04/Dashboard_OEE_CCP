@@ -20,6 +20,10 @@ class RichiedeRuolo
 
             return redirect()->route('login');
         }
+        if ($utente->ePostazione()) {
+            // La postazione operatori vede solo la sua sezione
+            return redirect()->route('operatori.index');
+        }
         if ($ruoli && ! $utente->haRuolo(...$ruoli)) {
             // L'operatore di reparto che apre la home viene portato alla sua sezione
             if ($utente->haRuolo('operatore') && $request->routeIs('panoramica')) {

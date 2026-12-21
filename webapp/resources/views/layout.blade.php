@@ -30,6 +30,7 @@
         @endif
         @if (auth()->user()->puoGestireUtenti())
             <a href="{{ route('admin.utenti') }}" @class(['attivo' => request()->routeIs('admin.utenti')])>Utenti</a>
+            <a href="{{ route('admin.postazioni') }}" @class(['attivo' => request()->routeIs('admin.postazioni')])>Postazione operatori</a>
         @endif
     </nav>
     <div class="utente">
