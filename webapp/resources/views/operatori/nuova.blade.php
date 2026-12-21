@@ -5,56 +5,60 @@
 <p><a href="{{ route('operatori.index') }}">← Tostature in corso</a></p>
 <h1>Nuova tostatura</h1>
 
-<div class="griglia" style="grid-template-columns:minmax(300px,1fr) minmax(300px,1.3fr)">
-<section class="pannello">
-    <h2>1. Piano · 2. Ricetta · 3. Inizia</h2>
-    @if ($scelto)
-    <form method="post" action="{{ route('operatori.crea') }}" class="modulo">
-        @csrf
-        <input type="hidden" name="gs_piano_id" value="{{ $scelto->id }}">
-        <label>Prodotto (dal piano)<input value="{{ $scelto->prodotto }}" readonly></label>
-        @if ($scelto->lotti)
-            <label>Lotto
-                <select name="lotto" required>
-                    @foreach ($scelto->lotti as $l)<option value="{{ $l }}" @selected(old('lotto') === $l)>{{ $l }}</option>@endforeach
+@if (! $scelto)
+    {{-- Passo 1: scelta del piano --}}
+    <section class="pannello pannello-schede">
+        <h2><span class="passo">1</span> Scegli il piano <span class="muto piccolo">({{ $macchinario }}, Google Sheet)</span></h2>
+        @if ($piani->isEmpty())
+            <p class="muto">Nessun piano non finito negli ultimi giorni.</p>
+        @else
+        <table class="a-schede">
+            <thead><tr><th>Prodotto</th><th>Creato</th><th>Lotti</th><th class="num">kg caricati</th><th></th></tr></thead>
+            <tbody>
+            @foreach ($piani as $p)
+                <tr>
+                    <td class="titolo-scheda">{{ $p->prodotto }}</td>
+                    <td data-etichetta="Creato">{{ $F::oraLocale($p->creato_il, 'd/m H:i') }}</td>
+                    <td data-etichetta="Lotti">{{ $p->lotti ? implode(', ', $p->lotti) : 'nessun carico' }}</td>
+                    <td data-etichetta="kg caricati" class="num">{{ $p->kg_caricati ? number_format($p->kg_caricati, 0, ',', '.') : '—' }}</td>
+                    <td class="azione"><a class="bottone" href="{{ route('operatori.nuova', ['piano' => $p->id]) }}">Utilizza</a></td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+        @endif
+    </section>
+@else
+    {{-- Passi 2 e 3: lotto e ricetta, poi un solo pulsante --}}
+    <section class="pannello stretto">
+        <h2><span class="passo">1</span> Piano</h2>
+        <p class="riepilogo-piano"><strong>{{ $scelto->prodotto }}</strong><br>
+            <span class="muto">creato il {{ $F::oraLocale($scelto->creato_il, 'd/m/Y H:i') }}</span></p>
+        <a class="bottone secondario" href="{{ route('operatori.nuova') }}">Cambia piano</a>
+    </section>
+    <section class="pannello stretto">
+        <form method="post" action="{{ route('operatori.crea') }}" class="modulo">
+            @csrf
+            <input type="hidden" name="gs_piano_id" value="{{ $scelto->id }}">
+            <h2><span class="passo">2</span> Lotto e ricetta</h2>
+            @if ($scelto->lotti)
+                <label>Lotto
+                    <select name="lotto" required>
+                        @foreach ($scelto->lotti as $l)<option value="{{ $l }}" @selected(old('lotto') === $l)>{{ $l }}</option>@endforeach
+                    </select>
+                </label>
+            @else
+                <p class="banda avviso">Il piano non ha ancora carichi: il lotto si sceglie dopo, prima della conferma.</p>
+            @endif
+            <label>Ricetta
+                <select name="ricetta_id" required>
+                    <option value="">scegli…</option>
+                    @foreach ($ricette as $r)<option value="{{ $r->id }}" @selected(old('ricetta_id') == $r->id)>{{ $r->etichetta() }}</option>@endforeach
                 </select>
             </label>
-        @else
-            <p class="banda avviso">Il piano non ha ancora carichi: il lotto si sceglie dopo, prima della conferma.</p>
-        @endif
-        <label>Ricetta
-            <select name="ricetta_id" required>
-                <option value="">scegli…</option>
-                @foreach ($ricette as $r)<option value="{{ $r->id }}" @selected(old('ricetta_id') == $r->id)>{{ $r->etichetta() }}</option>@endforeach
-            </select>
-        </label>
-        <button class="grande fase fase-1 adesso"><strong>Inizia</strong><span>crea e registra Inizio Riscaldamento</span></button>
-    </form>
-    @else
-        <p class="banda avviso">Scegli il piano con <strong>Utilizza</strong> nella tabella qui accanto.</p>
-    @endif
-</section>
-
-<section class="pannello">
-    <h2>Piani nel Google Sheet ({{ $macchinario }})</h2>
-    <div class="scorri">
-    <table>
-        <thead><tr><th>Creato</th><th>Prodotto</th><th>Lotti</th><th class="num">kg caricati</th><th></th></tr></thead>
-        <tbody>
-        @forelse ($piani as $p)
-            <tr @class(['selezionata' => ($scelto->id ?? null) === $p->id])>
-                <td>{{ $F::oraLocale($p->creato_il, 'd/m H:i') }}</td>
-                <td>{{ $p->prodotto }}</td>
-                <td class="piccolo">{{ implode(', ', $p->lotti) }}</td>
-                <td class="num">{{ $p->kg_caricati ? number_format($p->kg_caricati, 0, ',', '.') : '' }}</td>
-                <td><a class="bottone secondario" href="{{ route('operatori.nuova', ['piano' => $p->id]) }}">Utilizza</a></td>
-            </tr>
-        @empty
-            <tr><td colspan="5" class="muto">Nessun piano non finito negli ultimi giorni.</td></tr>
-        @endforelse
-        </tbody>
-    </table>
-    </div>
-</section>
-</div>
+            <h2><span class="passo">3</span> Inizia</h2>
+            <button class="grande fase fase-1 adesso"><strong>Inizia</strong><span>crea e registra Inizio Riscaldamento</span></button>
+        </form>
+    </section>
+@endif
 @endsection

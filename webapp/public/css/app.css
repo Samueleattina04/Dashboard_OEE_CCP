@@ -178,8 +178,42 @@ button.fase.adesso { background: var(--fase); color: #fff; font-size: 1.3rem; pa
 button.fase.fatta { background: var(--superficie); color: var(--testo-2); opacity: 1; cursor: default; }
 button.fase.fatta strong { color: var(--fase); }
 /* Postazione operatori (tablet in reparto) */
-body.postazione { font-size: 17px; }
-body.postazione .contenuto { max-width: 1200px; }
+body.postazione { font-size: 17px; -webkit-text-size-adjust: 100%; }
+body.postazione .contenuto { max-width: 1100px; padding: 12px max(12px, env(safe-area-inset-right)) 32px max(12px, env(safe-area-inset-left)); }
+body.postazione .testata { flex-wrap: nowrap; }
+body.postazione .testata .utente { margin-left: auto; font-size: .85rem; color: var(--testo-3); text-align: right; }
+/* Campi e pulsanti comodi al tocco (min 44-48 px) e testo ≥16 px: su iPhone non scatta lo zoom */
+body.postazione input, body.postazione select, body.postazione textarea { font-size: 1rem; min-height: 46px; padding: .45rem .6rem; }
+body.postazione button, body.postazione .bottone { min-height: 46px; font-size: 1rem; padding: .55rem 1rem; }
+body.postazione summary { padding: .6rem 0; font-size: 1rem; }
+body.postazione .modulo label { font-size: .95rem; }
+body.postazione h1 { font-size: 1.45rem; margin: .3rem 0 .6rem; }
+body.postazione h2 { font-size: 1.1rem; }
+body.postazione table { font-size: .95rem; }
+body.postazione td, body.postazione th { padding: .6rem .5rem; vertical-align: middle; }
+.intestazione-postazione { display: flex; justify-content: space-between; align-items: center; gap: .8rem; flex-wrap: wrap; margin-bottom: .6rem; }
+.intestazione-postazione h1 { margin: 0; }
+.pannello.stretto { max-width: 640px; }
+.passo { display: inline-grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; background: var(--accento); color: var(--accento-testo); font-size: .85em; margin-right: .3rem; }
+.riepilogo-piano { font-size: 1.1rem; margin: .2rem 0 .7rem; }
+.solo-scheda { display: none; }
+@media (max-width: 720px) {
+  /* Tabelle della postazione: su smartphone ogni riga diventa una scheda */
+  table.a-schede thead { display: none; }
+  table.a-schede, table.a-schede tbody, table.a-schede tr, table.a-schede td { display: block; width: 100%; }
+  table.a-schede tr { border: 1px solid var(--bordo); border-radius: 12px; padding: .7rem .85rem; margin-bottom: .75rem; background: var(--superficie); }
+  table.a-schede td { border: 0; padding: .2rem 0; text-align: left; }
+  table.a-schede td[data-etichetta]::before { content: attr(data-etichetta) ": "; color: var(--testo-3); font-size: .88rem; }
+  table.a-schede td.titolo-scheda { font-size: 1.15rem; font-weight: 700; padding-bottom: .35rem; }
+  table.a-schede td.azione .bottone { display: block; text-align: center; margin-top: .55rem; font-size: 1.1rem; }
+  table.a-schede .solo-tabella { display: none; }
+  table.a-schede .solo-scheda { display: inline; }
+  .pannello.pannello-schede { background: transparent; border: 0; padding: 0; box-shadow: none; }
+  .intestazione-postazione .grande-link { flex: 1 1 100%; text-align: center; }
+  body.postazione button.grande { font-size: 1.05rem; }
+  body.postazione button.fase.adesso { font-size: 1.2rem; }
+}
+
 .bottone.grande-link { font-size: 1.15rem; padding: .7rem 1.2rem; font-weight: 650; }
 .etichetta-fase { display: inline-block; padding: .15rem .55rem; border-radius: 999px; color: #fff; background: var(--fase); font-weight: 600; font-size: .9rem; }
 label.chi-conferma { display: block; margin-bottom: .5rem; font-weight: 600; }

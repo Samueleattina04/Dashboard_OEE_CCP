@@ -2,32 +2,36 @@
 @section('titolo', 'Tostature in corso')
 @push('testa')<meta http-equiv="refresh" content="60">@endpush
 @section('contenuto')
-@php($F = \App\Support\Formato::class)
-<div class="riga-flex" style="justify-content:space-between;align-items:center;margin-bottom:.5rem">
+@php
+    $F = \App\Support\Formato::class;
+    $R = \App\Services\Tostatura\RegistroTostature::class;
+    $ordine = array_keys($R::FASI);
+@endphp
+<div class="intestazione-postazione">
     <h1>Tostature in corso</h1>
     <a class="bottone grande-link" href="{{ route('operatori.nuova') }}">+ Nuova tostatura</a>
 </div>
-<section class="pannello">
-<div class="scorri">
-<table>
+@if ($tostature->isEmpty())
+    <section class="pannello"><p class="muto" style="margin:0">Nessuna tostatura in corso.</p></section>
+@else
+<section class="pannello pannello-schede">
+<table class="a-schede">
     <thead><tr><th>N.</th><th>Lotto</th><th>Prodotto</th><th>Ricetta</th><th>Inizio riscaldamento</th><th>Fase da registrare</th><th></th></tr></thead>
     <tbody>
-    @forelse ($tostature as $t)
-        @php($fase = \App\Services\Tostatura\RegistroTostature::faseCorrente($t))
+    @foreach ($tostature as $t)
+        @php($fase = $R::faseCorrente($t))
         <tr>
-            <td>{{ $t->id }}</td>
-            <td><a href="{{ route('operatori.mostra', $t) }}"><strong>{{ $t->lotto ?: 'da scegliere' }}</strong></a></td>
-            <td>{{ $t->prodotto }}</td>
-            <td>{{ $t->ricetta['codice'] ?? '' }}</td>
-            <td>{{ $F::oraLocale($t->getRawOriginal('riscaldamento_il'), 'd/m H:i') ?: '—' }}</td>
-            <td>@if ($fase)<span @class(['etichetta-fase', 'fase-'.(array_search($fase, array_keys(\App\Services\Tostatura\RegistroTostature::FASI), true) + 1)])>{{ \App\Services\Tostatura\RegistroTostature::FASI[$fase] }}</span>@endif</td>
-            <td><a class="bottone" href="{{ route('operatori.mostra', $t) }}">Apri</a></td>
+            <td class="solo-tabella">{{ $t->id }}</td>
+            <td class="titolo-scheda"><a href="{{ route('operatori.mostra', $t) }}">Lotto {{ $t->lotto ?: 'da scegliere' }}</a> <span class="muto solo-scheda">· n. {{ $t->id }}</span></td>
+            <td data-etichetta="Prodotto">{{ $t->prodotto }}</td>
+            <td data-etichetta="Ricetta">{{ $t->ricetta['codice'] ?? '' }}</td>
+            <td data-etichetta="Riscaldamento dal">{{ $F::oraLocale($t->getRawOriginal('riscaldamento_il'), 'd/m H:i') ?: '—' }}</td>
+            <td>@if ($fase)<span @class(['etichetta-fase', 'fase-'.(array_search($fase, $ordine, true) + 1)])>{{ $R::FASI[$fase] }}</span>@endif</td>
+            <td class="azione"><a class="bottone" href="{{ route('operatori.mostra', $t) }}">Apri</a></td>
         </tr>
-    @empty
-        <tr><td colspan="7" class="muto">Nessuna tostatura in corso.</td></tr>
-    @endforelse
+    @endforeach
     </tbody>
 </table>
-</div>
 </section>
+@endif
 @endsection
