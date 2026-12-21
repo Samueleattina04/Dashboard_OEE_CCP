@@ -168,6 +168,20 @@
 </section>
 @endif
 
+@if ($t->stato !== 'approvata' && $u->puoEliminareTostatura())
+<section class="pannello">
+    <details>
+        <summary>Elimina questa registrazione (Admin)</summary>
+        <form method="post" action="{{ route('tostatura.elimina', $t) }}" class="modulo"
+              onsubmit="return confirm('Eliminare la registrazione n. {{ $t->id }}? Sparisce dagli elenchi e dalla postazione operatori, ma resta nel database con il motivo.')">
+            @csrf @method('DELETE')
+            <label>Motivo (obbligatorio)<input name="motivo" required maxlength="500" placeholder="es. registrazione di prova, creata per errore"></label>
+            <button class="pericolo">Elimina registrazione</button>
+        </form>
+    </details>
+</section>
+@endif
+
 <section class="pannello">
     <h2>Storico della registrazione</h2>
     <table>

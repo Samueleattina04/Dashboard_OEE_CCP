@@ -16,7 +16,8 @@
 @include('tostatura._forno')
 
 <form class="filtri" method="get">
-    <label>Stato<select name="stato"><option value="">tutti</option>@foreach (\App\Models\Tostatura::STATI as $k => $e)<option value="{{ $k }}" @selected(($filtri['stato'] ?? '') === $k)>{{ $e }}</option>@endforeach</select></label>
+    <label>Stato<select name="stato"><option value="">tutti</option>@foreach (\App\Models\Tostatura::STATI as $k => $e)<option value="{{ $k }}" @selected(($filtri['stato'] ?? '') === $k)>{{ $e }}</option>@endforeach
+        @if (auth()->user()->puoEliminareTostatura())<option value="eliminate" @selected(! empty($filtri['eliminate']))>Eliminate</option>@endif</select></label>
     <label>Lotto<input name="lotto" value="{{ $filtri['lotto'] ?? '' }}" placeholder="numero lotto"></label>
     <label>Dal<input type="date" name="dal" value="{{ $filtri['dal'] ?? '' }}"></label>
     <label>Al<input type="date" name="al" value="{{ $filtri['al'] ?? '' }}"></label>
@@ -32,7 +33,7 @@
         @php($e = $esiti[$t->id])
         <tr>
             <td>{{ $t->id }}</td>
-            <td><a href="{{ route('tostatura.mostra', $t) }}"><strong>{{ $t->lotto }}</strong></a></td>
+            <td>@if ($t->trashed())<strong>{{ $t->lotto ?: '—' }}</strong>@else<a href="{{ route('tostatura.mostra', $t) }}"><strong>{{ $t->lotto ?: 'da scegliere' }}</strong></a>@endif</td>
             <td>{{ $t->prodotto }}</td>
             <td>{{ $t->ricetta['codice'] ?? '' }}</td>
             <td>{{ $F::oraLocale($t->getRawOriginal('ora_x'), 'd/m H:i') ?: '—' }}</td>
@@ -40,9 +41,20 @@
             <td class="num">{{ $t->ora_y && $e ? $e['durata_minuti'].' min' : '' }}</td>
             <td class="num">{{ $e && $e['t_min'] !== null ? \App\Domain\ValutazioneTostatura::testo($e['t_min'], $e['limite']).' °C' : '' }}</td>
             <td>@include('tostatura._esito', ['esito' => $t->ora_y ? $e : null])</td>
-            <td>{{ \App\Models\Tostatura::STATI[$t->stato] }}</td>
+            <td>@if ($t->trashed())<span class="avviso-testo">Eliminata</span>
+                    <div class="piccolo muto">{{ $F::oraLocale($t->getRawOriginal('deleted_at'), 'd/m/Y H:i') }} · {{ $t->eliminataDa?->name }}<br>{{ $t->eliminata_motivo }}</div>
+                @else{{ \App\Models\Tostatura::STATI[$t->stato] }}@endif</td>
             <td>{{ $t->decisione ? ($t->decisione === 'rilasciato' ? 'Rilasciato' : 'Bloccato') : '' }}</td>
-            <td>@if ($t->ora_x)<a href="{{ route('tostatura.pdf', $t) }}" target="_blank">PDF</a>@endif</td>
+            <td class="azioni-riga">
+                @if ($t->ora_x && ! $t->trashed())<a href="{{ route('tostatura.pdf', $t) }}" target="_blank">PDF</a>@endif
+                @if (! $t->trashed() && $t->stato !== 'approvata' && auth()->user()->puoEliminareTostatura())
+                    <form method="post" action="{{ route('tostatura.elimina', $t) }}" class="in-linea"
+                          onsubmit="var m = prompt('Eliminare la registrazione n. {{ $t->id }} (lotto {{ $t->lotto }})?\nScrivi il motivo (obbligatorio):'); if (!m || !m.trim()) return false; this.motivo.value = m; return true;">
+                        @csrf @method('DELETE')<input type="hidden" name="motivo">
+                        <button class="link-pericolo" title="Elimina la registrazione">Elimina</button>
+                    </form>
+                @endif
+            </td>
         </tr>
     @empty
         <tr><td colspan="12" class="muto">Nessuna registrazione.</td></tr>

@@ -8,6 +8,7 @@ use App\Models\RicettaTostatura;
 use App\Models\Tostatura;
 use App\Services\Tostatura\ControlloFoglio;
 use App\Services\Tostatura\RegistroTostature;
+use App\Support\Audit;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Http\Request;
@@ -23,12 +24,18 @@ class TostaturaController extends Controller
     public function index(Request $request)
     {
         $filtri = $request->validate([
-            'stato' => ['nullable', Rule::in(array_keys(Tostatura::STATI))],
+            'stato' => ['nullable', Rule::in([...array_keys(Tostatura::STATI), 'eliminate'])],
             'lotto' => ['nullable', 'string', 'max:80'],
             'dal' => ['nullable', 'date'], 'al' => ['nullable', 'date'],
         ]);
         $q = Tostatura::with(['operatore', 'approvatore'])->orderByRaw("CASE stato WHEN 'aperta' THEN 0 WHEN 'confermata' THEN 1 ELSE 2 END")
             ->orderByDesc('id');
+        if (($filtri['stato'] ?? null) === 'eliminate') {
+            $this->richiedi($request->user()->puoEliminareTostatura());
+            $q->onlyTrashed()->with('eliminataDa');
+            unset($filtri['stato']);
+            $filtri['eliminate'] = true;
+        }
         foreach (['stato' => '=', 'lotto' => 'like'] as $campo => $op) {
             if (! empty($filtri[$campo])) {
                 $q->where($campo, $op, $op === 'like' ? '%'.$filtri[$campo].'%' : $filtri[$campo]);
@@ -134,6 +141,15 @@ class TostaturaController extends Controller
         $this->registro->annullaUltimaFase($tostatura, $request->user(), $request->validate(['motivo' => ['required', 'string', 'max:500']])['motivo']);
 
         return back()->with('ok', 'Ultima fase annullata: registrala di nuovo con il pulsante.');
+    }
+
+    public function elimina(Request $request, Tostatura $tostatura)
+    {
+        $this->richiedi($request->user()->puoEliminareTostatura());
+        $this->registro->elimina($tostatura, $request->user(), $request->validate(['motivo' => ['required', 'string', 'max:500']])['motivo']);
+        Audit::registra('eliminazione', $tostatura, ['id' => $tostatura->id, 'lotto' => $tostatura->lotto, 'motivo' => $tostatura->eliminata_motivo]);
+
+        return redirect()->route('tostatura.index')->with('ok', "Registrazione n. {$tostatura->id} eliminata (resta consultabile con il filtro Stato → Eliminate).");
     }
 
     public function riapri(Request $request, Tostatura $tostatura)

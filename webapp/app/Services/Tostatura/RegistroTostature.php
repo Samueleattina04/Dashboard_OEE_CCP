@@ -229,6 +229,22 @@ class RegistroTostature
         });
     }
 
+    /** Eliminazione logica (Admin/SuperAdmin): non per le approvate, che hanno il PDF archiviato. */
+    public function elimina(Tostatura $t, User $utente, ?string $motivo): void
+    {
+        if ($t->stato === 'approvata') {
+            throw ValidationException::withMessages(['stato' => 'Una registrazione approvata (PDF archiviato) non si può eliminare.']);
+        }
+        if (blank($motivo)) {
+            throw ValidationException::withMessages(['motivo' => 'Indica il motivo dell\'eliminazione.']);
+        }
+        DB::transaction(function () use ($t, $utente, $motivo) {
+            $t->forceFill(['eliminata_da' => $utente->id, 'eliminata_motivo' => mb_substr(trim($motivo), 0, 500)])->save();
+            $this->evento($t, $utente, 'eliminata', ['stato' => $t->stato], $motivo);
+            $t->delete();
+        });
+    }
+
     /** La lettura al minuto si ferma per questa registrazione (azione di sistema, senza utente). */
     public function interrompiRegistrazione(Tostatura $t, DateTimeImmutable $minuto, string $motivo): void
     {

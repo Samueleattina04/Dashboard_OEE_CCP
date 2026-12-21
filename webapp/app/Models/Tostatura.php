@@ -7,10 +7,13 @@ use DateTimeZone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** Registrazione di tostatura (un ciclo continuo X → Y di un lotto sul forno). Orari in UTC. */
 class Tostatura extends Model
 {
+    use SoftDeletes;   // eliminazione logica: la registrazione resta nel database (con chi, quando e perché)
+
     protected $table = 'tostature';
 
     public const STATI = ['aperta' => 'In corso', 'confermata' => 'Da approvare', 'approvata' => 'Approvata'];
@@ -32,6 +35,11 @@ class Tostatura extends Model
     public function approvatore(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approvatore_id');
+    }
+
+    public function eliminataDa(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'eliminata_da');
     }
 
     public function eventi(): HasMany

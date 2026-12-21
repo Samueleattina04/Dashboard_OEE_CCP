@@ -95,6 +95,7 @@ Route::middleware(['auth', 'ruolo'])->prefix('tostatura')->name('tostatura.')->g
     Route::post('/{tostatura}/conferma', [$c, 'conferma'])->whereNumber('tostatura')->name('conferma');
     Route::post('/{tostatura}/riapri', [$c, 'riapri'])->whereNumber('tostatura')->name('riapri');
     Route::post('/{tostatura}/approva', [$c, 'approva'])->whereNumber('tostatura')->name('approva');
+    Route::delete('/{tostatura}', [$c, 'elimina'])->whereNumber('tostatura')->name('elimina');
     Route::get('/{tostatura}/pdf', [$c, 'pdf'])->whereNumber('tostatura')->name('pdf');
 });
 

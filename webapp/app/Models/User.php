@@ -70,6 +70,12 @@ class User extends Authenticatable
     }
 
     /** Approvazione del report di tostatura (Responsabile CQ-FG), riapertura, ricette e limiti critici. */
+    /** Eliminazione (logica) delle registrazioni di tostatura non approvate. */
+    public function puoEliminareTostatura(): bool
+    {
+        return $this->haRuolo('superadmin', 'admin');
+    }
+
     public function puoApprovareTostatura(): bool
     {
         return $this->haRuolo('superadmin', 'admin', 'qualita');

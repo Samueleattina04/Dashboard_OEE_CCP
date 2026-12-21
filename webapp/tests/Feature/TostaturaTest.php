@@ -416,6 +416,40 @@ class TostaturaTest extends TestCase
         $this->assertGreaterThan(0, DB::table('log_accessi')->where('evento', 'login_postazione')->count());
     }
 
+    public function test_eliminazione_solo_admin_e_logica(): void
+    {
+        $admin = User::factory()->create(['ruolo' => 'admin']);
+        $qualita = User::factory()->create(['ruolo' => 'qualita']);
+        $op = User::factory()->create(['ruolo' => 'operatore']);
+        $ricetta = RicettaTostatura::create(['codice' => '140x20', 'temperatura_c' => 140, 'permanenza_min' => 20, 'limite_critico_c' => 140]);
+        $this->travelTo($this->utc('2026-11-20 06:50:00'));
+        $this->piano('P1', ['L1']);
+        $this->actingAs($op)->post('/tostatura', ['gs_piano_id' => 'P1', 'lotto' => 'L1', 'ricetta_id' => $ricetta->id]);
+        $t = Tostatura::firstOrFail();
+
+        $this->actingAs($admin)->get('/tostatura')->assertOk()->assertSee('Elimina');
+        $this->actingAs($qualita)->get('/tostatura')->assertOk()->assertDontSee('title="Elimina la registrazione"', false);
+        $this->actingAs($op)->delete("/tostatura/{$t->id}", ['motivo' => 'x'])->assertForbidden();
+        $this->actingAs($qualita)->delete("/tostatura/{$t->id}", ['motivo' => 'x'])->assertForbidden();
+        $this->actingAs($qualita)->get('/tostatura?stato=eliminate')->assertForbidden();
+        $this->actingAs($admin)->delete("/tostatura/{$t->id}", [])->assertSessionHasErrors('motivo');
+
+        $this->actingAs($admin)->delete("/tostatura/{$t->id}", ['motivo' => 'registrazione di prova'])->assertRedirect(route('tostatura.index'));
+        $this->assertSame(0, Tostatura::count());
+        $eliminata = Tostatura::withTrashed()->findOrFail($t->id);   // resta nel database
+        $this->assertSame(['registrazione di prova', $admin->id], [$eliminata->eliminata_motivo, $eliminata->eliminata_da]);
+        $this->assertSame('eliminata', $eliminata->eventi->last()->azione);
+        $this->actingAs($admin)->get("/tostatura/{$t->id}")->assertNotFound();
+        $this->actingAs($admin)->get('/tostatura')->assertOk()->assertDontSee('>L1<', false);
+        $this->actingAs($admin)->get('/tostatura?stato=eliminate')->assertOk()->assertSee('registrazione di prova')->assertSee('Eliminata');
+
+        // Le approvate non si eliminano
+        $a = Tostatura::create(['macchina' => 'FORNOKING500', 'lotto' => 'L9', 'prodotto' => 'P', 'ricetta_id' => $ricetta->id, 'ricetta' => ['limite_critico_c' => 140]]);
+        $a->forceFill(['stato' => 'approvata'])->save();
+        $this->actingAs($admin)->delete("/tostatura/{$a->id}", ['motivo' => 'x'])->assertSessionHasErrors('stato');
+        $this->assertFalse($a->fresh()->trashed());
+    }
+
     public function test_approvatore_diverso_dall_operatore_e_rilascio_non_conforme_motivato(): void
     {
         $qualita = User::factory()->create(['ruolo' => 'qualita']);
