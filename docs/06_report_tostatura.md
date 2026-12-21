@@ -66,7 +66,7 @@ un valore come 139,96 °C viene stampato con due decimali per non sembrare "140,
 
 ## 3-bis. Postazione operatori (link senza username e password)
 
-- Il SuperAdmin, da **Postazione operatori**, crea la postazione (es. "Tablet forno") e copia il link
+- Admin o SuperAdmin, da **Postazione operatori**, crea la postazione (es. "Tablet forno") e copia il link
   `https://dashboard-oee.ase.intranet.nutkao.it/postazione/<codice>`: è mostrato **una sola volta**, va aperto sul tablet
   e salvato nei preferiti. Nel database c'è solo l'impronta SHA-256 del codice.
 - Sul tablet un cookie cifrato tiene aperta la postazione (1 anno): se la sessione scade si riapre da sola.
@@ -78,7 +78,7 @@ un valore come 139,96 °C viene stampato con due decimali per non sembrare "140,
 - La postazione vede solo: le tostature **in corso** + *Nuova tostatura*. In *Nuova tostatura*: **Utilizza** sul piano,
   ricetta, un solo pulsante **Inizia** (crea la registrazione e registra Inizio Riscaldamento). Poi le fasi in ordine.
 - Alla **Conferma Operatore Tostatura** il nome è già proposto (quello scelto in *Chi sei?*, modificabile dall'elenco
-  *Operatori del forno*, gestito dal SuperAdmin nella stessa pagina). Il nome è **dichiarato, non verificato**: nel dettaglio e nel PDF compare
+  *Operatori del forno*, gestito da Admin e SuperAdmin nella stessa pagina). Il nome è **dichiarato, non verificato**: nel dettaglio e nel PDF compare
   "nome scelto dall'elenco su postazione operatori". L'approvazione della Qualità resta con accesso personale.
 - Ogni apertura della postazione è registrata nel log accessi (`login_postazione`); un link non valido come `postazione_negata`.
 

@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 
-/** Solo SuperAdmin: link delle postazioni operatori ed elenco dei nomi degli operatori del forno. */
+/** Admin e SuperAdmin: link delle postazioni operatori ed elenco dei nomi degli operatori del forno. */
 class PostazioniController extends Controller
 {
     public function index()

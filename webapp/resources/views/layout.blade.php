@@ -27,10 +27,10 @@
         @if (auth()->user()->puoConfigurare())
             <a href="{{ route('admin.configurazione') }}" @class(['attivo' => request()->routeIs('admin.configurazione')])>Configurazione</a>
             <a href="{{ route('admin.audit') }}" @class(['attivo' => request()->routeIs('admin.audit')])>Storico modifiche</a>
+            <a href="{{ route('admin.postazioni') }}" @class(['attivo' => request()->routeIs('admin.postazioni')])>Postazione operatori</a>
         @endif
         @if (auth()->user()->puoGestireUtenti())
             <a href="{{ route('admin.utenti') }}" @class(['attivo' => request()->routeIs('admin.utenti')])>Utenti</a>
-            <a href="{{ route('admin.postazioni') }}" @class(['attivo' => request()->routeIs('admin.postazioni')])>Postazione operatori</a>
         @endif
     </nav>
     <div class="utente">

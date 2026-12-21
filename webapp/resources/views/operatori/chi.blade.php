@@ -4,7 +4,7 @@
 <section class="pannello stretto" style="margin:0 auto">
     <h1 style="margin-top:0">Chi sei?</h1>
     @if (empty($operatori))
-        <p class="banda avviso" style="margin:0">Non ci sono operatori nell'elenco. Chiedi al SuperAdmin di aggiungerli in
+        <p class="banda avviso" style="margin:0">Non ci sono operatori nell'elenco. Chiedi a un Admin di aggiungerli in
             <em>Postazione operatori → Operatori del forno</em>.</p>
     @else
         <p class="muto">Scegli il tuo nome: tutte le fasi che registri su questo dispositivo saranno a tuo nome, con data e ora.

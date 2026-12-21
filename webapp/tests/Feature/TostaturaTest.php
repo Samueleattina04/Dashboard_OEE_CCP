@@ -345,6 +345,13 @@ class TostaturaTest extends TestCase
         $ex = OperatoreForno::where('nome', 'Ex Operatore')->firstOrFail();
         $this->actingAs($super)->post("/admin/operatori-forno/{$ex->id}/attivo", ['attivo' => 0]);
         $this->actingAs($super)->get('/admin/utenti')->assertOk()->assertDontSee('Postazione Tablet forno');
+        // Anche l'Admin gestisce la postazione operatori; Qualità no
+        $admin = User::factory()->create(['ruolo' => 'admin']);
+        $this->actingAs($admin)->get('/tostatura')->assertSee('Postazione operatori');
+        $this->actingAs($admin)->get('/admin/postazioni')->assertOk()->assertSee('Tablet forno')->assertSee('Mario Rossi');
+        $this->actingAs($admin)->post('/admin/operatori-forno', ['nome' => 'Luca Admin'])->assertSessionHasNoErrors();
+        $this->assertTrue(OperatoreForno::where('nome', 'Luca Admin')->exists());
+        $this->actingAs($qualita)->get('/admin/postazioni')->assertForbidden();
         $this->assertStringNotContainsString('token_hash', (string) DB::table('audit_modifiche')->where('tabella', 'postazioni')->value('valore_nuovo'));
         Auth::logout();
 

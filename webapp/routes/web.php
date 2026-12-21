@@ -60,6 +60,13 @@ Route::middleware(['auth', 'ruolo:superadmin,admin'])->prefix('admin')->name('ad
     Route::post('/macchinari-google-sheet', [$c, 'salvaAbbinamento'])->name('abbinamento.salva');
     Route::delete('/macchinari-google-sheet/{abbinamento}', [$c, 'eliminaAbbinamento'])->name('abbinamento.elimina');
     Route::post('/ricalcola', [$c, 'ricalcola'])->name('ricalcola');
+    // Postazione operatori: link dei tablet ed elenco nomi (Admin e SuperAdmin)
+    Route::get('/postazioni', [PostazioniController::class, 'index'])->name('postazioni');
+    Route::post('/postazioni', [PostazioniController::class, 'crea'])->name('postazioni.crea');
+    Route::post('/postazioni/{postazione}/rigenera', [PostazioniController::class, 'rigenera'])->name('postazioni.rigenera');
+    Route::post('/postazioni/{postazione}/attiva', [PostazioniController::class, 'attiva'])->name('postazioni.attiva');
+    Route::post('/operatori-forno', [PostazioniController::class, 'aggiungiOperatore'])->name('operatori_forno.aggiungi');
+    Route::post('/operatori-forno/{operatore}/attivo', [PostazioniController::class, 'attivoOperatore'])->name('operatori_forno.attivo');
 });
 
 // Utenti: solo SuperAdmin
@@ -70,12 +77,6 @@ Route::middleware(['auth', 'ruolo:superadmin'])->prefix('admin')->name('admin.')
     Route::delete('/inviti/{id}', [UtentiController::class, 'revocaInvito'])->name('inviti.revoca');
     Route::post('/utenti/{utente}/reimposta-password', [UtentiController::class, 'reimpostaPassword'])->name('utenti.reset');
     Route::post('/richieste-reset/{id}/archivia', [UtentiController::class, 'ignoraRichiesta'])->name('richieste.archivia');
-    Route::get('/postazioni', [PostazioniController::class, 'index'])->name('postazioni');
-    Route::post('/postazioni', [PostazioniController::class, 'crea'])->name('postazioni.crea');
-    Route::post('/postazioni/{postazione}/rigenera', [PostazioniController::class, 'rigenera'])->name('postazioni.rigenera');
-    Route::post('/postazioni/{postazione}/attiva', [PostazioniController::class, 'attiva'])->name('postazioni.attiva');
-    Route::post('/operatori-forno', [PostazioniController::class, 'aggiungiOperatore'])->name('operatori_forno.aggiungi');
-    Route::post('/operatori-forno/{operatore}/attivo', [PostazioniController::class, 'attivoOperatore'])->name('operatori_forno.attivo');
 });
 
 // Report di tostatura per lotto (CCP2): consultazione per tutti i ruoli; registrazione per operatori e Qualità;
