@@ -25,7 +25,7 @@
                         <label class="chi-conferma">Chi conferma? (scegli il tuo nome)
                             <select name="operatore_nome" required>
                                 <option value="">scegli…</option>
-                                @foreach ($operatori as $o)<option value="{{ $o }}" @selected(old('operatore_nome') === $o)>{{ $o }}</option>@endforeach
+                                @foreach ($operatori as $o)<option value="{{ $o }}" @selected(old('operatore_nome', $operatoreAttuale ?? null) === $o)>{{ $o }}</option>@endforeach
                             </select>
                         </label>
                     @endif
@@ -44,7 +44,7 @@
         </ol>
         <p class="piccolo muto">Le fasi si registrano in ordine.
             @if ($operatori === null) La conferma vale come firma dell'operatore (accesso personale, data e ora registrate).
-            @else Alla conferma scegli il tuo nome: viene registrato con data e ora. @endif</p>
+            @else Ogni fase è registrata a nome dell'operatore scelto, con data e ora. @endif</p>
         @if ($ultimaFase)
             <details>
                 <summary>Annulla l'ultima fase registrata ({{ $fasi[$ultimaFase] }})</summary>

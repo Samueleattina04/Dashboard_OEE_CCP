@@ -6,6 +6,7 @@ use App\Mes\RepositoryMes;
 use App\Mes\SorgenteCampioni;
 use App\Mes\SorgenteNetProLive;
 use App\Services\LetturaKpi;
+use App\Services\Tostatura\RegistroTostature;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -18,6 +19,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(SorgenteCampioni::class, RepositoryMes::class);
+        // Una sola istanza per richiesta: la postazione operatori vi imposta l'operatore scelto (perOperatore)
+        $this->app->scoped(RegistroTostature::class);
         $this->app->bind(SorgenteNetProLive::class, RepositoryMes::class);
     }
 

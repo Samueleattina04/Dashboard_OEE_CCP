@@ -18,7 +18,13 @@
 <body class="postazione">
 <header class="testata">
     <a class="marchio" href="{{ route('operatori.index') }}">Tostatura CCP2</a>
-    <div class="utente"><span>{{ auth()->user()?->name }}</span>
+    <div class="utente">
+        @if (session(\App\Http\Middleware\RichiedePostazione::OPERATORE))
+            <span class="operatore-attuale">👤 <strong>{{ session(\App\Http\Middleware\RichiedePostazione::OPERATORE) }}</strong></span>
+            <a class="bottone secondario piccolo-esci" href="{{ route('operatori.chi') }}" title="Cambia operatore">Cambia</a>
+        @else
+            <span>{{ auth()->user()?->name }}</span>
+        @endif
         <form method="post" action="{{ route('operatori.esci') }}" class="in-linea"
               onsubmit="return confirm('Uscire dalla postazione su questo dispositivo? Per rientrare servirà di nuovo il link.')">
             @csrf<button class="secondario piccolo-esci">Esci</button></form>

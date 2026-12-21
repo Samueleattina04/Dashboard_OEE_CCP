@@ -381,8 +381,21 @@ class RegistroTostature
         }
     }
 
+    /** Nome dell'operatore scelto sulla postazione operatori: viene scritto in ogni evento registrato da qui in poi. */
+    private ?string $operatoreDichiarato = null;
+
+    public function perOperatore(?string $nome): static
+    {
+        $this->operatoreDichiarato = $nome !== null && trim($nome) !== '' ? trim($nome) : null;
+
+        return $this;
+    }
+
     private function evento(Tostatura $t, User $utente, string $azione, ?array $dettagli = null, ?string $motivo = null): void
     {
+        if ($this->operatoreDichiarato !== null && ! isset($dettagli['operatore_dichiarato'])) {
+            $dettagli = ($dettagli ?? []) + ['operatore_dichiarato' => $this->operatoreDichiarato];
+        }
         $t->eventi()->create(['user_id' => $utente->id, 'azione' => $azione, 'dettagli' => $dettagli,
             'motivo' => $motivo ? mb_substr(trim($motivo), 0, 500) : null, 'creato_il' => now()->utc()->format('Y-m-d H:i:s.v')]);
     }

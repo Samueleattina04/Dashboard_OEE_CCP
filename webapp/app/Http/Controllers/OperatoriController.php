@@ -57,6 +57,26 @@ class OperatoriController extends Controller
         return redirect()->route('login')->withoutCookie(Postazione::COOKIE);
     }
 
+    /** "Chi sei?": l'operatore sceglie il proprio nome dall'elenco; resta valido su questo dispositivo fino a "Cambia". */
+    public function chi(Request $request)
+    {
+        return view('operatori.chi', [
+            'operatori' => OperatoreForno::where('attivo', true)->orderBy('nome')->pluck('nome')->all(),
+            'attuale' => $request->session()->get(RichiedePostazione::OPERATORE),
+        ]);
+    }
+
+    public function salvaChi(Request $request)
+    {
+        $nome = $request->validate(['operatore_nome' => ['required', 'string',
+            Rule::exists('operatori_forno', 'nome')->where('attivo', true)]],
+            ['operatore_nome.exists' => 'Scegli un nome dall\'elenco.'])['operatore_nome'];
+        $request->session()->put(RichiedePostazione::OPERATORE, $nome);
+        LogAccessi::registra($request, 'operatore_postazione', $request->user()->id, $request->user()->name.' · operatore: '.$nome);
+
+        return redirect()->route('operatori.index')->with('ok', "Ciao {$nome}: le registrazioni saranno a tuo nome.");
+    }
+
     public function index()
     {
         $tostature = Tostatura::where('macchina', config('tostatura.macchina'))->where('stato', 'aperta')->orderByDesc('id')->get();
@@ -102,6 +122,7 @@ class OperatoriController extends Controller
         return view('operatori.mostra', [
             't' => $tostatura, 'fasi' => RegistroTostature::FASI, 'campiOra' => RegistroTostature::CAMPI_ORA,
             'operatori' => OperatoreForno::where('attivo', true)->orderBy('nome')->pluck('nome')->all(),
+            'operatoreAttuale' => session(RichiedePostazione::OPERATORE),
             'lottiPiano' => $tostatura->gs_piano_id ? $foglio->lottiDelPiano($tostatura->gs_piano_id) : [],
         ]);
     }

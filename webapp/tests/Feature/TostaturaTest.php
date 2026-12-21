@@ -365,18 +365,28 @@ class TostaturaTest extends TestCase
         $this->get('/tostatura')->assertRedirect(route('operatori.index'));
         $this->get('/admin/configurazione')->assertRedirect(route('operatori.index'));
 
+        // Prima di tutto "Chi sei?": nome dall'elenco degli operatori attivi
+        $this->get('/operatori')->assertRedirect(route('operatori.chi'));
+        $this->get('/operatori/nuova')->assertRedirect(route('operatori.chi'));
+        $this->get('/operatori/chi')->assertOk()->assertSee('Chi sei?')->assertSee('Mario Rossi')->assertDontSee('Ex Operatore');
+        $this->post('/operatori/chi', ['operatore_nome' => 'Ex Operatore'])->assertSessionHasErrors('operatore_nome');
+        $this->post('/operatori/chi', ['operatore_nome' => 'Mario Rossi'])->assertRedirect(route('operatori.index'));
+        $this->get('/operatori')->assertOk()->assertSee('Mario Rossi')->assertSee('Cambia operatore');
+
         // Nuova tostatura: piano, ricetta, un solo pulsante "Inizia" che registra anche Inizio Riscaldamento
         $this->get('/operatori/nuova?piano=P1')->assertOk()->assertSee('Inizia')->assertDontSee('Solo crea');
         $this->post('/operatori', ['gs_piano_id' => 'P1', 'lotto' => 'L1', 'ricetta_id' => $ricetta->id])->assertSessionHasNoErrors();
         $t = Tostatura::firstOrFail();
         $this->assertSame('2026-11-20 06:50:00', $t->getRawOriginal('riscaldamento_il'));
+        $this->assertSame(['Mario Rossi', 'Mario Rossi'], $t->eventi()->orderBy('id')->get()->map(fn ($e) => $e->dettagli['operatore_dichiarato'] ?? null)->all());
         $this->get('/operatori')->assertOk()->assertSee('L1')->assertSee('Ingresso Primo Prodotto')->assertDontSee('Ricette e limiti');
 
         $this->travelTo($this->utc('2026-11-20 07:00:00'));
         $this->post("/operatori/{$t->id}/ora", ['campo' => 'ora_x'])->assertSessionHasNoErrors();
         $this->travelTo($this->utc('2026-11-20 07:30:00'));
         $this->post("/operatori/{$t->id}/ora", ['campo' => 'ora_y'])->assertSessionHasNoErrors();
-        $this->get("/operatori/{$t->id}")->assertOk()->assertSee('Chi conferma?')->assertSee('Mario Rossi')->assertDontSee('Ex Operatore');
+        $this->get("/operatori/{$t->id}")->assertOk()->assertSee('Chi conferma?')->assertSee('<option value="Mario Rossi" selected', false)->assertDontSee('Ex Operatore');
+        $this->assertSame('Mario Rossi', $t->eventi()->where('azione', 'ora_y')->first()->dettagli['operatore_dichiarato']);
         $this->post("/operatori/{$t->id}/conferma", [])->assertSessionHasErrors('operatore_nome');
         $this->post("/operatori/{$t->id}/conferma", ['operatore_nome' => 'Ex Operatore'])->assertSessionHasErrors('operatore_nome');
         $this->post("/operatori/{$t->id}/conferma", ['operatore_nome' => 'Mario Rossi'])->assertSessionHasNoErrors()->assertRedirect(route('operatori.index'));
@@ -393,7 +403,7 @@ class TostaturaTest extends TestCase
         $this->get('/tostatura')->assertOk()->assertSee('Filtra');
         $this->get('/operatori')->assertRedirect(route('tostatura.index'));   // l'Admin non vede la schermata operatori
         Auth::logout();
-        $this->withCookie(Postazione::COOKIE, $codice)->get('/operatori')->assertOk();   // il tablet rientra
+        $this->withCookie(Postazione::COOKIE, $codice)->get('/operatori')->assertRedirect(route('operatori.chi'));   // il tablet rientra e chiede chi sei
 
         // Esci dalla postazione: si torna al login e il cookie del tablet viene tolto
         $this->post('/operatori/esci')->assertRedirect(route('login'))->assertCookieExpired(Postazione::COOKIE);
@@ -406,7 +416,7 @@ class TostaturaTest extends TestCase
 
         // Sessione scaduta: il cookie della postazione la riapre; nuovo link: il vecchio smette di funzionare
         $this->flushSession();
-        $this->withCookie(Postazione::COOKIE, $codice)->get('/operatori')->assertOk();
+        $this->withCookie(Postazione::COOKIE, $codice)->get('/operatori')->assertRedirect(route('operatori.chi'));
         $p = Postazione::firstOrFail();
         $this->actingAs($super)->post("/admin/postazioni/{$p->id}/rigenera")->assertSessionHas('link_postazione');
         Auth::logout();

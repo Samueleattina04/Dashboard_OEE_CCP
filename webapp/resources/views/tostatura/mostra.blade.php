@@ -187,7 +187,7 @@
     <table>
         <thead><tr><th>Quando</th><th>Chi</th><th>Azione</th><th>Dettagli</th><th>Motivo</th></tr></thead>
         <tbody>@foreach ($t->eventi as $e)
-            <tr><td>{{ $F::oraLocale($e->getRawOriginal('creato_il'), 'd/m/Y H:i:s') }}</td><td>{{ $e->user_id ? $e->utente?->name : 'sistema (automatico)' }}</td><td>{{ $nomiAzioni[$e->azione] ?? $e->azione }}</td>
+            <tr><td>{{ $F::oraLocale($e->getRawOriginal('creato_il'), 'd/m/Y H:i:s') }}</td><td>@if (! empty($e->dettagli['operatore_dichiarato']))<strong>{{ $e->dettagli['operatore_dichiarato'] }}</strong><div class="piccolo muto">{{ $e->utente?->name }}</div>@else{{ $e->user_id ? $e->utente?->name : 'sistema (automatico)' }}@endif</td><td>{{ $nomiAzioni[$e->azione] ?? $e->azione }}</td>
                 <td class="piccolo">
                     @if (isset($e->dettagli['valore']))
                         {{ $F::oraLocale($e->dettagli['valore'], 'd/m/Y H:i') }} ({{ $e->dettagli['modo'] === 'manuale' ? 'inserito a mano' : 'pulsante' }})@if ($e->dettagli['precedente']) · prima: {{ $F::oraLocale($e->dettagli['precedente'], 'd/m/Y H:i') }}@endif

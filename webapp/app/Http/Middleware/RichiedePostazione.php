@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\OperatoreForno;
 use App\Models\Postazione;
+use App\Services\Tostatura\RegistroTostature;
 use App\Support\LogAccessi;
 use Closure;
 use Illuminate\Http\Request;
@@ -15,6 +17,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class RichiedePostazione
 {
+    /** Chiave di sessione con il nome dell'operatore scelto sul dispositivo. */
+    public const OPERATORE = 'postazione_operatore';
+
     public function handle(Request $request, Closure $next): Response
     {
         $utente = $request->user();
@@ -23,7 +28,7 @@ class RichiedePostazione
         }
         if ($utente && Postazione::where('user_id', $utente->id)->where('attiva', true)
             ->where('token_hash', (string) $request->session()->get('postazione_hash'))->exists()) {
-            return $next($request);
+            return $this->conOperatore($request, $next);
         }
         if ($utente) {
             Auth::logout();
@@ -34,6 +39,23 @@ class RichiedePostazione
             return response()->view('operatori.non_valido', [], 403);
         }
         self::accedi($request, $postazione);
+
+        return $this->conOperatore($request, $next);
+    }
+
+    /** Ogni azione è attribuita all'operatore scelto dall'elenco: senza scelta (o se è stato disattivato) si torna a "Chi sei?". */
+    private function conOperatore(Request $request, Closure $next): Response
+    {
+        if ($request->routeIs('operatori.chi', 'operatori.chi.salva', 'operatori.esci')) {
+            return $next($request);
+        }
+        $nome = (string) $request->session()->get(self::OPERATORE);
+        if ($nome === '' || ! OperatoreForno::where('nome', $nome)->where('attivo', true)->exists()) {
+            $request->session()->forget(self::OPERATORE);
+
+            return redirect()->route('operatori.chi');
+        }
+        app(RegistroTostature::class)->perOperatore($nome);
 
         return $next($request);
     }

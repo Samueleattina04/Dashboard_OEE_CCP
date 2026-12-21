@@ -71,10 +71,14 @@ un valore come 139,96 °C viene stampato con due decimali per non sembrare "140,
   e salvato nei preferiti. Nel database c'è solo l'impronta SHA-256 del codice.
 - Sul tablet un cookie cifrato tiene aperta la postazione (1 anno): se la sessione scade si riapre da sola.
   **Nuovo link** o **Disattiva** chiudono subito l'accesso su tutti i tablet.
+- Aperto il link, la prima schermata è **Chi sei?**: l'operatore tocca il proprio nome dall'elenco *Operatori del forno*.
+  Il nome resta sul dispositivo (in alto, con **Cambia**) e viene scritto in **ogni evento** registrato (creazione, fasi,
+  lotto, annullamenti, conferma) come `operatore_dichiarato`; nello storico del dettaglio compare come "Chi".
+  Se la sessione scade, o il nome viene disattivato, si torna a *Chi sei?*. Ogni scelta è nel log accessi (`operatore_postazione`).
 - La postazione vede solo: le tostature **in corso** + *Nuova tostatura*. In *Nuova tostatura*: **Utilizza** sul piano,
   ricetta, un solo pulsante **Inizia** (crea la registrazione e registra Inizio Riscaldamento). Poi le fasi in ordine.
-- Alla **Conferma Operatore Tostatura** l'operatore sceglie il proprio nome dall'elenco *Operatori del forno*
-  (gestito dal SuperAdmin nella stessa pagina). Il nome è **dichiarato, non verificato**: nel dettaglio e nel PDF compare
+- Alla **Conferma Operatore Tostatura** il nome è già proposto (quello scelto in *Chi sei?*, modificabile dall'elenco
+  *Operatori del forno*, gestito dal SuperAdmin nella stessa pagina). Il nome è **dichiarato, non verificato**: nel dettaglio e nel PDF compare
   "nome scelto dall'elenco su postazione operatori". L'approvazione della Qualità resta con accesso personale.
 - Ogni apertura della postazione è registrata nel log accessi (`login_postazione`); un link non valido come `postazione_negata`.
 
