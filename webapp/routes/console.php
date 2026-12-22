@@ -19,14 +19,15 @@ Schedule::command('mes:importa')
     ->withoutOverlapping(30)
     ->runInBackground();
 
-// Google Sheet "Madero Tracking Omni" (movimenti dei forni), sola lettura. Intervallo in GOOGLE_SHEETS_MINUTI
-// (predefinito 15; ogni importazione usa 4 richieste alle API).
-$minutiFoglio = max(5, (int) config('tostatura.google.minuti', 15));
+// Google Sheet "Madero Tracking Omni" (movimenti dei forni), sola lettura. Si legge all'ingresso dell'operatore e con il
+// pulsante Aggiorna; in più, se GOOGLE_SHEETS_MINUTI > 0, ogni N minuti (ogni importazione usa circa 4 richieste alle API).
+$minutiFoglio = max(5, (int) config('tostatura.google.minuti', 0));
 Schedule::command('gsheet:importa')
     ->cron($minutiFoglio < 60 ? "*/{$minutiFoglio} * * * *" : '0 */'.max(1, intdiv($minutiFoglio, 60)).' * * *')
     ->withoutOverlapping(30)
     ->runInBackground()
-    ->when(fn () => filled(config('tostatura.google.foglio_id')) && filled(config('tostatura.google.credenziali')));
+    ->when(fn () => (int) config('tostatura.google.minuti', 0) > 0
+        && filled(config('tostatura.google.foglio_id')) && filled(config('tostatura.google.credenziali')));
 
 // Ricalcolo notturno degli ultimi giorni dal solo DB applicativo (righe in ritardo, regole modificate)
 Schedule::command('kpi:ricalcola')

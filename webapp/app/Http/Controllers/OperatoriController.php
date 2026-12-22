@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\GoogleSheet\AggiornamentoFoglio;
 use App\Http\Middleware\RichiedePostazione;
 use App\Models\AbbinamentoMacchinario;
 use App\Models\OperatoreForno;
@@ -71,7 +72,7 @@ class OperatoriController extends Controller
         ]);
     }
 
-    public function salvaChi(Request $request)
+    public function salvaChi(Request $request, AggiornamentoFoglio $aggiornamento)
     {
         $nome = $request->validate(['operatore_nome' => ['required', 'string',
             Rule::exists('operatori_forno', 'nome')->where('attivo', true)]],
@@ -79,7 +80,19 @@ class OperatoriController extends Controller
         $request->session()->put(RichiedePostazione::OPERATORE, $nome);
         LogAccessi::registra($request, 'operatore_postazione', $request->user()->id, $request->user()->name.' · operatore: '.$nome);
 
-        return redirect()->route('operatori.index')->with('ok', "Ciao {$nome}: le registrazioni saranno a tuo nome.");
+        // All'ingresso dell'operatore si rileggono i piani dal Google Sheet
+        $foglio = $aggiornamento->aggiorna();
+        $redirect = redirect()->route('operatori.index')->with('ok', "Ciao {$nome}: le registrazioni saranno a tuo nome.");
+
+        return $foglio['ok'] ? $redirect : $redirect->with('avviso', $foglio['messaggio']);
+    }
+
+    /** Pulsante Aggiorna in Nuova tostatura: rilegge subito il Google Sheet. */
+    public function aggiornaPiani(AggiornamentoFoglio $aggiornamento)
+    {
+        $esito = $aggiornamento->aggiorna();
+
+        return redirect()->route('operatori.nuova')->with($esito['ok'] ? 'ok' : 'avviso', $esito['messaggio']);
     }
 
     public function index()
@@ -98,6 +111,7 @@ class OperatoriController extends Controller
             'scelto' => $request->filled('piano') ? $piani->firstWhere('id', $request->query('piano')) : null,
             'ricette' => RicettaTostatura::where('attiva', true)->orderBy('codice')->get(),
             'macchinario' => AbbinamentoMacchinario::gsDi(),
+            'aggiornatoIl' => AggiornamentoFoglio::ultimoAggiornamento(),
         ]);
     }
 

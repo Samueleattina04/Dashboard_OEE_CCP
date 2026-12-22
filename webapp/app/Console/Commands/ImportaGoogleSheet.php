@@ -6,6 +6,7 @@ use App\GoogleSheet\ClientGoogleSheets;
 use App\GoogleSheet\FileXlsx;
 use App\GoogleSheet\ImportatoreFoglio;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 class ImportaGoogleSheet extends Command
@@ -21,12 +22,21 @@ class ImportaGoogleSheet extends Command
         ini_set('memory_limit', '1536M');
         $file = $this->option('file');
         $importatore = new ImportatoreFoglio($file ? new FileXlsx($file) : app(ClientGoogleSheets::class));
+        // Stesso blocco delle letture su richiesta (ingresso operatore, pulsante Aggiorna): mai due letture insieme
+        $lock = Cache::lock('gsheet_importazione', 900);
+        if (! $lock->get()) {
+            $this->warn('Google Sheet: lettura già in corso, salto.');
+
+            return self::SUCCESS;
+        }
         try {
             $r = $importatore->importa($this->option('da-capo') || (bool) $file);
         } catch (Throwable $e) {
             $this->error('Google Sheet: importazione non riuscita - '.$e->getMessage());
 
             return self::FAILURE;
+        } finally {
+            $lock->release();
         }
         foreach ($r as $nome => $x) {
             $this->info("Google Sheet {$nome}: {$x['lette']} righe lette, {$x['importate']} dei forni importate (ultima riga {$x['ultima_riga']})");

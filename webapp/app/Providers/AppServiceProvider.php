@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\GoogleSheet\ClientGoogleSheets;
+use App\GoogleSheet\SorgenteFoglio;
 use App\Mes\RepositoryMes;
 use App\Mes\SorgenteCampioni;
 use App\Mes\SorgenteNetProLive;
@@ -22,6 +24,7 @@ class AppServiceProvider extends ServiceProvider
         // Una sola istanza per richiesta: la postazione operatori vi imposta l'operatore scelto (perOperatore)
         $this->app->scoped(RegistroTostature::class);
         $this->app->bind(SorgenteNetProLive::class, RepositoryMes::class);
+        $this->app->bind(SorgenteFoglio::class, ClientGoogleSheets::class);
     }
 
     /**

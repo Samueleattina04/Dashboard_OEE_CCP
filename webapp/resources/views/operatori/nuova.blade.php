@@ -8,7 +8,13 @@
 @if (! $scelto)
     {{-- Passo 1: scelta del piano --}}
     <section class="pannello pannello-schede">
-        <h2><span class="passo">1</span> Scegli il piano <span class="muto piccolo">({{ $macchinario }}, Google Sheet)</span></h2>
+        <div class="intestazione-piani">
+            <h2><span class="passo">1</span> Scegli il piano <span class="muto piccolo">({{ $macchinario }}, Google Sheet)</span></h2>
+            <form method="post" action="{{ route('operatori.aggiorna_piani') }}" class="in-linea" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Aggiorno…'">
+                @csrf<button class="secondario">⟳ Aggiorna</button>
+            </form>
+        </div>
+        <p class="piccolo muto" style="margin-top:0">Piani letti dal Google Sheet {{ \App\GoogleSheet\AggiornamentoFoglio::quando($aggiornatoIl) }}.</p>
         @if ($piani->isEmpty())
             <p class="muto">Nessun piano non finito negli ultimi giorni.</p>
         @else

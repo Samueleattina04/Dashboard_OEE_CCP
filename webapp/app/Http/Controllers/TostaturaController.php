@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\GoogleSheet\AggiornamentoFoglio;
 use App\Models\AbbinamentoMacchinario;
 use App\Models\AuditModifica;
 use App\Models\RicettaTostatura;
@@ -70,7 +71,17 @@ class TostaturaController extends Controller
             'piani' => $piani, 'scelto' => $scelto,
             'ricette' => RicettaTostatura::where('attiva', true)->orderBy('codice')->get(),
             'macchinario' => AbbinamentoMacchinario::gsDi(), 'forno' => $this->statoForno(),
+            'aggiornatoIl' => AggiornamentoFoglio::ultimoAggiornamento(),
         ]);
+    }
+
+    /** Pulsante Aggiorna in Nuova tostatura: rilegge subito il Google Sheet. */
+    public function aggiornaPiani(Request $request, AggiornamentoFoglio $aggiornamento)
+    {
+        $this->richiedi($request->user()->puoRegistrareTostatura());
+        $esito = $aggiornamento->aggiorna();
+
+        return redirect()->route('tostatura.nuova')->with($esito['ok'] ? 'ok' : 'avviso', $esito['messaggio']);
     }
 
     public function crea(Request $request)

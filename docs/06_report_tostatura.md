@@ -40,7 +40,8 @@ escluse foto e testo OCR.
   Il minuto e il motivo vengono salvati sulla registrazione (banda rossa nella sua pagina, evento nello storico) e ogni minuto
   non registrato è scritto in `storage\logs\forno-AAAA-MM-GG.log`. La lettura riparte quando si crea una nuova registrazione
   con un piano aperto. Le registrazioni senza piano (precedenti a questa regola) non fermano la lettura.
-  Il Google Sheet viene importato ogni `GOOGLE_SHEETS_MINUTI`: la chiusura del piano si vede solo dopo l'importazione.
+  La chiusura del piano si vede solo dopo la lettura successiva del Google Sheet (ingresso operatore, pulsante Aggiorna
+  o lettura automatica se `GOOGLE_SHEETS_MINUTI` > 0).
 
 ## 3. Flusso di lavoro
 
@@ -108,7 +109,12 @@ Gli operatori si invitano dal menu *Utenti* con il ruolo **Operatore forno** (se
    - copiare il JSON in `C:\ASE\segreti\` (fuori da `webapp\public`), permessi solo per Administrators e SYSTEM;
    - impostare `GOOGLE_SHEETS_ID` (dall'URL del foglio) e `GOOGLE_SHEETS_CREDENZIALI` nel `.env`;
    - il server deve poter raggiungere `oauth2.googleapis.com` e `sheets.googleapis.com` (HTTPS 443);
-   - prima importazione: `php artisan gsheet:importa --da-capo`; poi automatica ogni `GOOGLE_SHEETS_MINUTI` minuti (predefinito 15, 4 richieste API per importazione: circa 400 al giorno, gratuite e molto sotto i limiti per minuto di Google).
+   - prima importazione: `php artisan gsheet:importa --da-capo`.
+   - Poi il foglio si legge **quando l'operatore entra** nella postazione (*Chi sei?* → Entra) e con il pulsante
+     **⟳ Aggiorna** in *Nuova tostatura* (postazione e sezione Tostatura CCP2). Al massimo una lettura ogni
+     `GOOGLE_SHEETS_MINIMO_SECONDI` (predefinito 60): una richiesta più ravvicinata usa i dati appena letti.
+     Ogni lettura sono circa 4 richieste API. Se le API non rispondono compare un avviso e si usano i dati già letti.
+   - Lettura automatica in più: `GOOGLE_SHEETS_MINUTI` (predefinito 0 = mai; es. 60 = ogni ora).
    - In alternativa, senza API: `php artisan gsheet:importa --file=C:\percorso\Madero_Tracking_Omni.xlsx`.
 6. Verificare quale forno del foglio è il King 500: `php artisan tostatura:verifica-forno` e impostare `TOSTATURA_GS_MACCHINARIO`.
 7. La Qualità inserisce le **ricette** con il limite critico (*Tostatura CCP2 → Ricette e limiti*).

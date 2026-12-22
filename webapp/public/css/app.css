@@ -244,3 +244,5 @@ tr.selezionata td { background: var(--avviso-sfondo); }
 .scelta-operatore select { width: 100%; min-height: 52px; font-size: 1.1rem; }
 .scelta-operatore button { width: 100%; min-height: 56px; font-size: 1.15rem; text-align: center; justify-content: center; }
 .operatore-attuale { white-space: nowrap; }
+.intestazione-piani { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .3rem; }
+.intestazione-piani h2 { margin: 0; }

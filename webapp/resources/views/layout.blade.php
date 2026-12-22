@@ -58,6 +58,7 @@
         @endif
     @endauth
     @if (session('ok'))<div class="banda ok">{{ session('ok') }}</div>@endif
+    @if (session('avviso'))<div class="banda avviso">{{ session('avviso') }}</div>@endif
     @if ($errors->any())
         <div class="banda errore"><ul class="errori" style="margin:0;padding-left:1.2rem">@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
     @endif

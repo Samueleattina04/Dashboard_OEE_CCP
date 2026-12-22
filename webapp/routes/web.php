@@ -85,6 +85,7 @@ Route::middleware(['auth', 'ruolo'])->prefix('tostatura')->name('tostatura.')->g
     $c = TostaturaController::class;
     Route::get('/', [$c, 'index'])->name('index');
     Route::get('/nuova', [$c, 'nuova'])->name('nuova');
+    Route::post('/aggiorna-piani', [$c, 'aggiornaPiani'])->middleware('throttle:10,1')->name('aggiorna_piani');
     Route::post('/', [$c, 'crea'])->name('crea');
     Route::get('/ricette', [$c, 'ricette'])->name('ricette');
     Route::post('/ricette', [$c, 'salvaRicetta'])->name('ricette.salva');
@@ -107,6 +108,7 @@ Route::middleware('postazione')->prefix('operatori')->name('operatori.')->group(
     Route::post('/esci', [$c, 'esci'])->name('esci');
     Route::get('/chi', [$c, 'chi'])->name('chi');
     Route::post('/chi', [$c, 'salvaChi'])->name('chi.salva');
+    Route::post('/aggiorna-piani', [$c, 'aggiornaPiani'])->middleware('throttle:10,1')->name('aggiorna_piani');
     Route::get('/nuova', [$c, 'nuova'])->name('nuova');
     Route::post('/', [$c, 'crea'])->name('crea');
     Route::get('/{tostatura}', [$c, 'mostra'])->whereNumber('tostatura')->name('mostra');

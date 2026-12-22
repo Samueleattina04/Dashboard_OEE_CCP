@@ -49,7 +49,13 @@
 </section>
 
 <section class="pannello">
-    <h2>Piani recenti nel Google Sheet ({{ $macchinario }})</h2>
+    <div class="intestazione-piani">
+        <h2>Piani recenti nel Google Sheet ({{ $macchinario }})</h2>
+        <form method="post" action="{{ route('tostatura.aggiorna_piani') }}" class="in-linea" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Aggiorno…'">
+            @csrf<button class="secondario">⟳ Aggiorna</button>
+        </form>
+    </div>
+    <p class="piccolo muto" style="margin-top:0">Piani letti dal Google Sheet {{ \App\GoogleSheet\AggiornamentoFoglio::quando($aggiornatoIl) }}.</p>
     <p class="piccolo muto">Solo i piani <strong>non finiti</strong> del {{ $macchinario }} degli ultimi 4 giorni (abbinamento al MES in Configurazione).</p>
     <div class="scorri">
     <table>
