@@ -77,7 +77,7 @@ class AggiornamentoFoglioTest extends TestCase
         // API non raggiungibili: avviso, si continua con i dati già letti
         $this->travel(2)->minutes();
         $finto->rotto = true;
-        $this->post('/operatori/aggiorna-piani')->assertSessionHas('avviso', fn ($m) => str_contains($m, 'non riuscita'));
+        $this->post('/operatori/aggiorna-piani')->assertSessionHas('avviso', fn ($m) => str_contains($m, 'non riuscita') && ! str_contains($m, 'Motivo'));
         $this->get('/operatori/nuova')->assertOk()->assertSee('Pistacchio pulsante');
         $this->assertNotNull(DB::table('gs_sync')->whereNotNull('errore')->first());
         Auth::logout();
@@ -88,6 +88,10 @@ class AggiornamentoFoglioTest extends TestCase
         $admin = User::factory()->create(['ruolo' => 'admin']);
         $this->actingAs($admin)->get('/tostatura/nuova')->assertOk()->assertSee('Aggiorna');
         $this->actingAs($admin)->post('/tostatura/aggiorna-piani')->assertRedirect(route('tostatura.nuova'))->assertSessionHas('ok');
+        $finto->rotto = true;
+        $this->travel(2)->minutes();
+        $this->actingAs($admin)->post('/tostatura/aggiorna-piani')->assertSessionHas('avviso', fn ($m) => str_contains($m, 'Motivo: API non raggiungibili'));
+        $finto->rotto = false;
         $direzione = User::factory()->create(['ruolo' => 'direzione']);
         $this->actingAs($direzione)->post('/tostatura/aggiorna-piani')->assertForbidden();
     }

@@ -17,7 +17,7 @@ class AggiornamentoFoglio
 {
     public function __construct(private readonly SorgenteFoglio $sorgente) {}
 
-    /** @return array{eseguito: bool, ok: bool, messaggio: string} */
+    /** @return array{eseguito: bool, ok: bool, messaggio: string, dettaglio?: string} */
     public function aggiorna(): array
     {
         if (blank(config('tostatura.google.foglio_id')) || blank(config('tostatura.google.credenziali'))) {
@@ -42,7 +42,7 @@ class AggiornamentoFoglio
             Log::warning('Google Sheet: lettura su richiesta non riuscita - '.$e->getMessage());
 
             return ['eseguito' => true, 'ok' => false, 'messaggio' => 'Lettura del Google Sheet non riuscita: si usano i dati letti '
-                .($recente ? self::quando($recente) : 'in precedenza').'.'];
+                .($recente ? self::quando($recente) : 'in precedenza').'.', 'dettaglio' => mb_substr($e->getMessage(), 0, 300)];
         } finally {
             $lock->release();
         }

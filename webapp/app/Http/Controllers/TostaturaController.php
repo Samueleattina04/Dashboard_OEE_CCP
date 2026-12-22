@@ -80,8 +80,10 @@ class TostaturaController extends Controller
     {
         $this->richiedi($request->user()->puoRegistrareTostatura());
         $esito = $aggiornamento->aggiorna();
+        // Ad Admin e SuperAdmin si mostra anche il motivo tecnico dell'errore
+        $messaggio = $esito['messaggio'].(isset($esito['dettaglio']) && $request->user()->puoConfigurare() ? ' Motivo: '.$esito['dettaglio'] : '');
 
-        return redirect()->route('tostatura.nuova')->with($esito['ok'] ? 'ok' : 'avviso', $esito['messaggio']);
+        return redirect()->route('tostatura.nuova')->with($esito['ok'] ? 'ok' : 'avviso', $messaggio);
     }
 
     public function crea(Request $request)
